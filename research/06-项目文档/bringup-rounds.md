@@ -155,6 +155,10 @@
 | **B132** | 16:50（2026-12-06） | 离线 | ABL/当前 DSI0/1 PHY 96 寄存器 diff，检查 `CMN_CTRL_0`/`LN_TEST_DATAPATH`/`LN_PIN_SWAP` | `CMN_CTRL_0=0x7f`（shutdownb 全 1），lane test/pin swap 同 ABL ⇒ lane 未被 PHY 内部 shutdown | B48/B117 日志 |
 | **B133** | 16:49（2026-12-06） | `81bbac09` | 读 DSI `ACK_ERR_STATUS`/`DLN0_PHY_ERR`/`VID_CFG0/1`/CTRL，读两次 INTF frame count | `ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x88888`（ABL=0），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；frame count 递增；`dsi_err=4`；用户确认全黑；B128 补丁已回退 | `private/logs/20261206-1650-B133/` |
 | **B134** | 17:02（2026-12-06） | `3f747f52` | 回退 B128 补丁，基线内核复测 DSI `DLN0_PHY_ERR`/`dsi_err` | DSI0/1 `DLN0_PHY_ERR=0x00088888`，`ACK_ERR_STATUS=0`，`VID_CFG0=0x9130`、`CTRL=0x1f3`；frame count 递增；`dsi_err=10`；用户确认全黑 ⇒ B128 补丁不是来源 | `private/logs/20261206-1703-B134/` |
+| **B135** | 17:14（2026-12-06） | `a66edc34` | 清/读 DSI0/1 `DLN0_PHY_ERR`，写 `0xffffffff` | 清前/清后均 `0x00088888`，写不清；B103 ABL 同地址也是 `0x88888` ⇒ 默认状态；`dsi_err=10`，无视觉报告 | `private/logs/20261206-1715-B135/` |
+| **B136** | 17:25（2026-12-06） | `fbe33678` | 写 `0x3C=0x10` 桥彩条；读回 `0x5A` | `0x3C=0x10`、`0x5A=0x0C`，彩条不出；B121 后 B122–B136 结果受污染 | `private/logs/20261206-1726-B136/` |
+| **B137** | 17:36（2026-12-06） | `64e0f33f` | 恢复 `0x5A=0x0D`，保持 `0x3C=0x10` | 用户确认桥彩条出现；`PS8331→面板` 输出正常 | `private/logs/20261206-1737-B137/` |
+| **B138** | 17:47（2026-12-06） | `405a9aaf` | 恢复 `0x3C=0x07` 正常 DSI 输入、`0x5A=0x0D` | 大部分黑屏，中间闪一下彩条；`dsi_err=10` ⇒ 桥/面板正常，问题在 DSI→桥输入侧 | `private/logs/20261206-1748-B138/` |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，
