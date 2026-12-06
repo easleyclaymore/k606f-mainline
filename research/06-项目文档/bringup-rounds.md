@@ -152,6 +152,7 @@
 | **B129** | 16:10（2026-12-06） | `8d305b04` | 在 B128 基础上写 `LANE_CTRL=0x11000000` | `LANE_STATUS` 前后均 `0x1f1f`（全 STOP），`LANE_CTRL=0x11000000`，`dsi_err=4`；用户确认仍只有背光/全黑 | `private/logs/20261206-1611-B129/` |
 | **B130** | 16:22（2026-12-06） | `8123dd6b` | 清诊断态：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，保留 B128 CLK_CFG=0x31/0x31 | `LANE_STATUS` 5 次均 `0x1f1f`（全 STOP），`dsi_err=4`；用户确认仍只有背光/全黑 ⇒ 诊断态残留不是原因 | `private/logs/20261206-1623-B130/` |
 | **B131** | 16:35（2026-12-06） | `78d60525` | 读 DSI `VID_CFG0/ACTIVE_H/ACTIVE_V/TOTAL` 与 INTF frame count、DRM status | `VID_CFG0=0x9130`、`ACTIVE_H=0x0454001c`、`ACTIVE_V=0x054f0009`、`TOTAL=0x05560463`，frame count `0x2c51`，DSI connected/enabled；`LANE_STATUS=0x1f1f`、`dsi_err=4`；用户确认全黑 ⇒ 收窄到 DSI PHY lane shutdown | `private/logs/20261206-1635-B131/` |
+| **B132** | 16:50（2026-12-06） | 离线 | ABL/当前 DSI0/1 PHY 96 寄存器 diff，检查 `CMN_CTRL_0`/`LN_TEST_DATAPATH`/`LN_PIN_SWAP` | `CMN_CTRL_0=0x7f`（shutdownb 全 1），lane test/pin swap 同 ABL ⇒ lane 未被 PHY 内部 shutdown | B48/B117 日志 |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，

@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 16:44（B131：CRTC/DSI timing 与 frame count 均正常，lanes 仍全 STOP，用户确认全黑）
+> 最后更新：2026-12-06 16:50（B132：PHY lane shutdown/pin swap/test 全同 ABL，lanes 仍全 STOP）
 
 ## 当前
 
@@ -133,8 +133,12 @@
   status=connected、enabled=enabled；`dsi_err=4`，`LANE_STATUS` 仍 `0x1f1f`；**用户确认仍只有背光、全黑**。
   ⇒ DPU/CRTC/DSI timing 都在跑，问题收窄到 **DSI PHY 串行化/lane 内部 shutdown**。
   日志 `private/logs/20261206-1635-B131/`。
-- **下一步（唯一）**：**B132 对比 DSI PHY 的 lane test/pin swap/shutdown**——读 `DSI_PHY_LN_TEST_CTRL`、
-  `LN_PIN_SWAP`、`CMN_CTRL_0`（lane shutdown bits）并与 ABL 对照；确认 lane 是否被 PHY 内部关断。
+- **B132（2026-12-06 16:50，离线复核）**：B48（ABL）与 B117（当前）的 DSI0/1 PHY 96 寄存器 diff 中：
+  `CMN_CTRL_0=0x7f`（`DLN0-3/CLK/PLL/DIGTOP` 的 shutdownb 位全 1），`LN_TEST_DATAPATH`/`LN_PIN_SWAP`
+  也一致；⇒ **lane 没有被 PHY 内部 shutdown，pin swap/test 也同 ABL**。
+  下一步转 **DSI 控制器发送端/桥接收端数据通路**，不再从 PHY 电源/引脚方向找。
+- **下一步（唯一）**：**B133 查 DSI 发送端数据通路**——对比 DSI `DSI_VID_CFG0/1`、`DSI_ACK_ERR_STATUS`
+  与 `DSI_ERR_STATUS` 的写/读时序，并在 `drmpaint` 前后读 `DSI_FRAME_COUNT`/`INTF_FRAME_COUNT`，确认 DSI 是否收到连续帧。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
@@ -142,8 +146,8 @@
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
 - **设备状态**：B131 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 77%），
   dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B131 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B132 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B131 identity）；② 判据看 fastboot 出现的
+- **当前阻塞**：无（B133 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B132 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
