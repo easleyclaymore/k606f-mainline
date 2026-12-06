@@ -17,10 +17,10 @@ index e2aff0b3b..88362bddf 100644
 +DTC_FLAGS_sm8250-lenovo-k606f := -@
 diff --git a/arch/arm64/boot/dts/qcom/sm8250-lenovo-k606f.dts b/arch/arm64/boot/dts/qcom/sm8250-lenovo-k606f.dts
 new file mode 100644
-index 000000000..513d65d42
+index 000000000..6756e7e54
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sm8250-lenovo-k606f.dts
-@@ -0,0 +1,1759 @@
+@@ -0,0 +1,1783 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 +* Copyright (c) 2022, The Linux Foundation. All rights reserved.
@@ -988,8 +988,12 @@ index 000000000..513d65d42
 +&mdss_dsi0 {
 +	vdda-supply = <&vreg_l9a_1p2>;
 +	refgen-supply = <&refgen>;
-+	/* B75：单链 bisect——三个 dual 属性删除（B56 的这处编辑曾被脚本回滚丢失，
-+	 * B56-B70 的"单链"轮实际都是 bonded 配置+dsi1 禁用的矛盾态） */
++	/* B89：恢复双链（bonded）。B56-B88 的单链 bisect 方向已证伪——
++	 * 桥的双通道配置(0x10=0x80)+CHA/CHB 各 1080 才是厂商工作态，
++	 * 单链 2160 会让桥收不下（FIFO 持续溢出）。 */
++	qcom,dual-dsi-mode;
++	qcom,sync-dual-dsi;
++	qcom,master-dsi;
 +	status = "okay";
 +
 +	display_panel: panel@0 {
@@ -1010,6 +1014,14 @@ index 000000000..513d65d42
 +				reg = <0>;
 +				panel_in_0: endpoint {
 +					remote-endpoint = <&edp_mux_out>;
++				};
++			};
++
++			/* B89：第二条链路的输入端点（bonded 双 DSI） */
++			port@1 {
++				reg = <1>;
++				panel_in_1: endpoint {
++					remote-endpoint = <&mdss_dsi1_out>;
 +				};
 +			};
 +		};
@@ -1750,14 +1762,26 @@ index 000000000..513d65d42
 +	stdout-path = "serial0:115200n8";
 +};
 +
-+/* K606F：B56 单链 bisect——dsi1 整链禁用（2160 宽全走 dsi0，桥配单通道） */
++/* K606F：B89 恢复第二条 DSI 链路（bonded split 模式） */
 +&mdss_dsi1 {
-+	status = "disabled";
++	vdda-supply = <&vreg_l9a_1p2>;
++	refgen-supply = <&refgen>;
++	qcom,dual-dsi-mode;
++	qcom,sync-dual-dsi;
++	/* DSI1 是 slave，时钟必须用 DSI0 的 PHY PLL（否则 dsi1 会锁自己的 PLL，报 DSI PLL lock failed） */
++	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
++				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
++	status = "okay";
++};
++
++&mdss_dsi1_out {
++	data-lanes = <0 1 2 3>;
++	remote-endpoint = <&panel_in_1>;
 +};
 +
 +&mdss_dsi1_phy {
 +	vdds-supply = <&vreg_l5a_0p88>;
-+	status = "disabled";
++	status = "okay";
 +};
 +
 +/*
@@ -1837,10 +1861,10 @@ index 15cc821d8..f4168f110 100644
  obj-y += cadence/
 diff --git a/drivers/gpu/drm/bridge/psa8331.c b/drivers/gpu/drm/bridge/psa8331.c
 new file mode 100644
-index 000000000..929e82d3f
+index 000000000..3a43a74aa
 --- /dev/null
 +++ b/drivers/gpu/drm/bridge/psa8331.c
-@@ -0,0 +1,845 @@
+@@ -0,0 +1,848 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Lenovo Yoga Tab 13 (YT-K606F) MIPI-DSI -> eDP bridge (PSA8331A)
@@ -1935,10 +1959,11 @@ index 000000000..929e82d3f
 +	{ 0x0a, 0x02, 2 },
 +	{ 0xe0, 0x01, 2 },
 +	{ 0x5c, 0x01, 2 },
-+	/* B56 单链：0x10 = 单通道 A（bits[6:5]=01）+ CHA 4 lane；CHA=2160、CHB 关 */
-+	{ 0x10, 0x20, 2 },
-+	{ 0x12, 0x6c, 2 },	/* clock lane 542 MHz：8+floor((542-40)/5)=0x6c */
-+	{ 0x13, 0x00, 2 },
++	/* B89：恢复厂商双通道配置（ASSR 表权威值，见 权威数据/vendor-dsi/dsi86-edp-mux.c）
++	 * 0x10=0x80 = 双通道模式（CHA+CHB 各 4 lane）；单通道 0x20 让桥收不下 2160 的行。 */
++	{ 0x10, 0x80, 2 },
++	{ 0x12, 0x36, 2 },	/* clock lane range：双链 1080/链 → 270 Mbps/lane */
++	{ 0x13, 0x36, 2 },
 +	{ 0x94, 0x80, 2 },
 +	{ 0x0d, 0x01, 2 },
 +	/* DP TX PHY 配置（lane 极性/摆幅/预加重）—— 厂商在 0x0d 之后、0x5A 之前写，
@@ -1974,10 +1999,10 @@ index 000000000..929e82d3f
 +	{ 0xc3, 0xff, 2 },
 +	{ 0x95, 0x00, 2 },
 +	{ 0x96, 0x09, 2 },
-+	{ 0x20, 0x70, 2 },	/* CHA_ACTIVE_LINE_LENGTH = 2160 (单链全宽) */
-+	{ 0x21, 0x08, 2 },
-+	{ 0x22, 0x00, 2 },	/* CHB 不用 */
-+	{ 0x23, 0x00, 2 },
++	{ 0x20, 0x38, 2 },	/* CHA_ACTIVE_LINE_LENGTH = 1080（双链，每链半宽） */
++	{ 0x21, 0x04, 2 },
++	{ 0x22, 0x38, 2 },	/* CHB_ACTIVE_LINE_LENGTH = 1080 */
++	{ 0x23, 0x04, 2 },
 +	{ 0x24, 0x46, 2 },
 +	{ 0x25, 0x05, 2 },
 +	{ 0x2c, 0x10, 2 },
@@ -1990,7 +2015,9 @@ index 000000000..929e82d3f
 +	{ 0x3a, 0x08, 2 },
 +	{ 0x5b, 0x00, 2 },
 +	{ 0x3c, 0x07, 2 },
-+	{ 0x5a, 0x0c, 2 },
++	{ 0x5a, 0x0d, 2 },	/* B87：厂商 ASSR 版是 0x0D（NO ASSR 版才是 0x0C）。
++				 * bit0 实测为 eDP 输出使能：写 0x0C 时桥内置彩条都不出，
++				 * 写 0x0D 彩条立刻上屏（B87 有照片）。 */
 +};
 +
 +struct psa8331 {
@@ -2845,7 +2872,7 @@ index 93c028a12..7189e8b64 100644
  int msm_dsi_host_set_display_mode(struct mipi_dsi_host *host,
  				  const struct drm_display_mode *mode);
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_host.c b/drivers/gpu/drm/msm/dsi/dsi_host.c
-index 92886291a..2bcb595dd 100644
+index 92886291a..dccca20b1 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_host.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_host.c
 @@ -185,6 +185,10 @@ struct msm_dsi_host {
@@ -2922,7 +2949,19 @@ index 92886291a..2bcb595dd 100644
  
  	if (msm_host->cphy_mode)
  		dsi_write(msm_host, REG_DSI_CPHY_MODE_CTRL, BIT(0));
-@@ -1559,6 +1589,10 @@ static void dsi_err_worker(struct work_struct *work)
+@@ -996,6 +1026,11 @@ static void dsi_timing_setup(struct msm_dsi_host *msm_host, bool is_bonded_dsi)
+ 	int ret;
+ 	bool wide_bus_enabled = msm_dsi_host_is_wide_bus_enabled(&msm_host->base);
+ 
++	/* B79：确认进入 timing_setup 时 mode 是多少（定位 1080 切半点） */
++	pr_info("[K606F] timing_setup: hdisplay=%d htotal=%d hsync_start=%d hsync_end=%d bonded=%d\n",
++		mode->hdisplay, mode->htotal, mode->hsync_start,
++		mode->hsync_end, is_bonded_dsi);
++
+ 	DBG("");
+ 
+ 	/*
+@@ -1559,6 +1594,10 @@ static void dsi_err_worker(struct work_struct *work)
  	u32 status = msm_host->err_work_state;
  
  	pr_err_ratelimited("%s: status=%x\n", __func__, status);
@@ -2933,7 +2972,7 @@ index 92886291a..2bcb595dd 100644
  	if (status & DSI_ERR_STATE_MDP_FIFO_UNDERFLOW)
  		dsi_sw_reset(msm_host);
  
-@@ -1590,6 +1624,8 @@ static void dsi_timeout_status(struct msm_dsi_host *msm_host)
+@@ -1590,6 +1629,8 @@ static void dsi_timeout_status(struct msm_dsi_host *msm_host)
  	status = dsi_read(msm_host, REG_DSI_TIMEOUT_STATUS);
  
  	if (status) {
@@ -2942,7 +2981,7 @@ index 92886291a..2bcb595dd 100644
  		dsi_write(msm_host, REG_DSI_TIMEOUT_STATUS, status);
  		msm_host->err_work_state |= DSI_ERR_STATE_TIMEOUT;
  	}
-@@ -1619,6 +1655,8 @@ static void dsi_fifo_status(struct msm_dsi_host *msm_host)
+@@ -1619,6 +1660,8 @@ static void dsi_fifo_status(struct msm_dsi_host *msm_host)
  
  	/* fifo underflow, overflow */
  	if (status) {
@@ -2951,7 +2990,7 @@ index 92886291a..2bcb595dd 100644
  		dsi_write(msm_host, REG_DSI_FIFO_STATUS, status);
  		msm_host->err_work_state |= DSI_ERR_STATE_FIFO;
  		if (status & DSI_FIFO_STATUS_CMD_MDP_FIFO_UNDERFLOW)
-@@ -2473,14 +2511,19 @@ static void msm_dsi_sfpb_config(struct msm_dsi_host *msm_host, bool enable)
+@@ -2473,14 +2516,19 @@ static void msm_dsi_sfpb_config(struct msm_dsi_host *msm_host, bool enable)
  
  int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  			struct msm_dsi_phy_shared_timings *phy_shared_timings,
@@ -2972,7 +3011,7 @@ index 92886291a..2bcb595dd 100644
  		DBG("dsi host already on");
  		goto unlock_ret;
  	}
-@@ -2520,6 +2563,18 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+@@ -2520,6 +2568,18 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  	dsi_sw_reset(msm_host);
  	dsi_ctrl_enable(msm_host, phy_shared_timings, phy);
  
@@ -2991,7 +3030,7 @@ index 92886291a..2bcb595dd 100644
  	msm_host->power_on = true;
  	mutex_unlock(&msm_host->dev_mutex);
  
-@@ -2536,6 +2591,18 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
+@@ -2536,6 +2596,18 @@ int msm_dsi_host_power_on(struct mipi_dsi_host *host,
  	return ret;
  }
  
@@ -3011,7 +3050,7 @@ index 92886291a..2bcb595dd 100644
  {
  	struct msm_dsi_host *msm_host = to_msm_dsi_host(host);
 diff --git a/drivers/gpu/drm/msm/dsi/dsi_manager.c b/drivers/gpu/drm/msm/dsi/dsi_manager.c
-index 710be266e..3ad181179 100644
+index 710be266e..531030f95 100644
 --- a/drivers/gpu/drm/msm/dsi/dsi_manager.c
 +++ b/drivers/gpu/drm/msm/dsi/dsi_manager.c
 @@ -220,11 +220,16 @@ static int dsi_mgr_bridge_power_on(struct drm_bridge *bridge)
@@ -3083,7 +3122,20 @@ index 710be266e..3ad181179 100644
  	if (ret) {
  		pr_err("%s: enable host %d failed, %d\n", __func__, id, ret);
  		goto host_en_fail;
-@@ -476,10 +496,16 @@ int msm_dsi_manager_connector_init(struct msm_dsi *msm_dsi,
+@@ -392,6 +412,12 @@ static void dsi_mgr_bridge_mode_set(struct drm_bridge *bridge,
+ 	struct mipi_dsi_host *host = msm_dsi->host;
+ 	bool is_bonded_dsi = IS_BONDED_DSI();
+ 
++	/* B79：mode 与 adjusted_mode 分别是多少（定位切半发生在 DRM/bridge 哪一层） */
++	pr_info("[K606F] bridge_mode_set: mode=%dx%d htotal=%d | adj=%dx%d htotal=%d bonded=%d\n",
++		mode->hdisplay, mode->vdisplay, mode->htotal,
++		adjusted_mode->hdisplay, adjusted_mode->vdisplay,
++		adjusted_mode->htotal, is_bonded_dsi);
++
+ 	DBG("set mode: " DRM_MODE_FMT, DRM_MODE_ARG(mode));
+ 
+ 	if (is_bonded_dsi && !IS_MASTER_DSI_LINK(id))
+@@ -476,10 +502,16 @@ int msm_dsi_manager_connector_init(struct msm_dsi *msm_dsi,
  		return ret;
  
  	ret = drm_bridge_attach(encoder, bridge, NULL, DRM_BRIDGE_ATTACH_NO_CONNECTOR);
@@ -3101,10 +3153,30 @@ index 710be266e..3ad181179 100644
  		DRM_ERROR("Unable to create bridge connector\n");
  		return PTR_ERR(connector);
 diff --git a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
-index 1fb3899b8..cd9db0155 100644
+index 1fb3899b8..646b428ac 100644
 --- a/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
 +++ b/drivers/gpu/drm/msm/dsi/phy/dsi_phy.c
-@@ -738,6 +738,7 @@ int msm_dsi_phy_enable(struct msm_dsi_phy *phy,
+@@ -458,7 +458,18 @@ int msm_dsi_dphy_timing_calc_v4(struct msm_dsi_dphy_timing *timing,
+ 	tmax = 255;
+ 	timing->shared_timings.clk_pre = DIV_ROUND_UP((tmax - tmin) * 125, 10000) + tmin;
+ 
+-	timing->shared_timings.byte_intf_clk_div_2 = true;
++	/*
++	 * B102（k606f）：不把 byte_intf_clk 除以 2。
++	 *
++	 * byte_intf_clk 是 DPU(INTF) -> DSI 控制器的像素接口时钟。上游无条件
++	 * 设成 byte_clk/2 = 34.57 MHz，但实测 DSI 的 FIFO_STATUS bit0
++	 * (VIDEO_MDP_FIFO_OVERFLOW) 从开机起一直置位 —— 从 DPU 进来的数据在
++	 * MDP FIFO 里溢出被丢掉。而 B101 已证明 INTF 输出的内容确实在变
++	 * （SSPP solidfill 纯红让 INTF MISR 签名改变），屏幕却仍全黑，
++	 * 说明数据就是丢在这一层。
++	 * 全速 69.14 MHz 才能跟上 pclk 92.19 MHz @24bpp 的需求。
++	 */
++	timing->shared_timings.byte_intf_clk_div_2 = false;
+ 
+ 	DBG("%d, %d, %d, %d, %d, %d, %d, %d, %d, %d",
+ 		timing->shared_timings.clk_pre, timing->shared_timings.clk_post,
+@@ -738,6 +749,7 @@ int msm_dsi_phy_enable(struct msm_dsi_phy *phy,
  			struct msm_dsi_phy_clk_request *clk_req,
  			struct msm_dsi_phy_shared_timings *shared_timings)
  {
@@ -3189,10 +3261,10 @@ index 058bdd4ee..6177838ec 100644
  obj-$(CONFIG_DRM_PANEL_EBBG_FT8719) += panel-ebbg-ft8719.o
 diff --git a/drivers/gpu/drm/panel/panel-lenovo-k606f.c b/drivers/gpu/drm/panel/panel-lenovo-k606f.c
 new file mode 100644
-index 000000000..ba6fadbe2
+index 000000000..201f0ae7e
 --- /dev/null
 +++ b/drivers/gpu/drm/panel/panel-lenovo-k606f.c
-@@ -0,0 +1,253 @@
+@@ -0,0 +1,266 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Lenovo Yoga Tab 13 (YT-K606F) dual-DSI split video-mode panel driver.
@@ -3234,19 +3306,32 @@ index 000000000..ba6fadbe2
 +
 +/*
 + * 2160x1350@60. Timings taken verbatim from the vendor DT node
-+ * qcom,mdss_dsi_dual_sim_video (per-line hfp 16 / hbp 12 / hpw 16,
-+ * vbp 8 / vfp 8 / vpw 1, 24 bpp, 60 fps).
++ * qcom,mdss_dsi_dual_sim_video (per-link width 0x438=1080, height 0x546=1350):
++ *   per-link hfp 16 / hbp 12 / hpw 16, vbp 8 / vfp 8 / vpw 1, 24 bpp, 60 fps.
 + *
-+ * B56 单链 bisect：2160 宽全走 dsi0（非 bonded），porch 用厂商的每行真实值
-+ * （16/16/12），htotal = 2204。clock = 2204*1367*60/1000 = 180804 kHz；
-+ * byte_clk = pclk*3/4 = 135.6 MHz，lane 位率 1084 Mbps（<1.5G 规格内）。
++ * The DRM mode carries the FULL 2160-wide frame. msm's bonded-DSI split in
++ * dsi_timing_setup() divides the WHOLE horizontal timing (h_total, hsync,
++ * hdisplay) by 2 to get each link's value. So the horizontal porches must be
++ * DOUBLED here (hfp 32 / hpw 32 / hbp 24), otherwise each link ends up with
++ * hfp 8 / hpw 8 / hbp 6 instead of the vendor's 16 / 16 / 12.
++ *
++ * This is the same convention as panel-novatek-nt36532 (its mode carries
++ * hfp 200 / hpw 4 / hbp 92 for a 1800-wide bonded panel). Vertical timing is
++ * NOT split by msm, so it stays at the real values (8 / 1 / 8).
++ *
++ * clock = htotal(2248) * vtotal(1367) * 60 / 1000 = 184380 kHz. After msm
++ * halves it, each link gets 92.19 MHz pclk = 1124 * 1367 * 60, matching the
++ * vendor's per-link line of 1080 + 16 + 16 + 12 = 1124.
++ *
++ * B89：恢复 bonded 双链（B56 的单链 bisect 已证伪——桥是双通道 CHA/CHB 各 1080，
++ * 单链 2160 会让桥收不下，DSI FIFO 4 lane 持续 overflow）。
 + */
 +static const struct drm_display_mode k606f_mode = {
-+	.clock = (2160 + 16 + 16 + 12) * (1350 + 8 + 1 + 8) * 60 / 1000,
++	.clock = (2160 + 32 + 32 + 24) * (1350 + 8 + 1 + 8) * 60 / 1000,
 +	.hdisplay = 2160,
-+	.hsync_start = 2160 + 16,
-+	.hsync_end = 2160 + 16 + 16,
-+	.htotal = 2160 + 16 + 16 + 12,
++	.hsync_start = 2160 + 32,
++	.hsync_end = 2160 + 32 + 32,
++	.htotal = 2160 + 32 + 32 + 24,
 +	.vdisplay = 1350,
 +	.vsync_start = 1350 + 8,
 +	.vsync_end = 1350 + 8 + 1,

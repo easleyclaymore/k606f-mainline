@@ -965,8 +965,12 @@
 &mdss_dsi0 {
 	vdda-supply = <&vreg_l9a_1p2>;
 	refgen-supply = <&refgen>;
-	/* B75：单链 bisect——三个 dual 属性删除（B56 的这处编辑曾被脚本回滚丢失，
-	 * B56-B70 的"单链"轮实际都是 bonded 配置+dsi1 禁用的矛盾态） */
+	/* B89：恢复双链（bonded）。B56-B88 的单链 bisect 方向已证伪——
+	 * 桥的双通道配置(0x10=0x80)+CHA/CHB 各 1080 才是厂商工作态，
+	 * 单链 2160 会让桥收不下（FIFO 持续溢出）。 */
+	qcom,dual-dsi-mode;
+	qcom,sync-dual-dsi;
+	qcom,master-dsi;
 	status = "okay";
 
 	display_panel: panel@0 {
@@ -987,6 +991,14 @@
 				reg = <0>;
 				panel_in_0: endpoint {
 					remote-endpoint = <&edp_mux_out>;
+				};
+			};
+
+			/* B89：第二条链路的输入端点（bonded 双 DSI） */
+			port@1 {
+				reg = <1>;
+				panel_in_1: endpoint {
+					remote-endpoint = <&mdss_dsi1_out>;
 				};
 			};
 		};
@@ -1727,14 +1739,26 @@
 	stdout-path = "serial0:115200n8";
 };
 
-/* K606F：B56 单链 bisect——dsi1 整链禁用（2160 宽全走 dsi0，桥配单通道） */
+/* K606F：B89 恢复第二条 DSI 链路（bonded split 模式） */
 &mdss_dsi1 {
-	status = "disabled";
+	vdda-supply = <&vreg_l9a_1p2>;
+	refgen-supply = <&refgen>;
+	qcom,dual-dsi-mode;
+	qcom,sync-dual-dsi;
+	/* DSI1 是 slave，时钟必须用 DSI0 的 PHY PLL（否则 dsi1 会锁自己的 PLL，报 DSI PLL lock failed） */
+	assigned-clock-parents = <&mdss_dsi0_phy DSI_BYTE_PLL_CLK>,
+				 <&mdss_dsi0_phy DSI_PIXEL_PLL_CLK>;
+	status = "okay";
+};
+
+&mdss_dsi1_out {
+	data-lanes = <0 1 2 3>;
+	remote-endpoint = <&panel_in_1>;
 };
 
 &mdss_dsi1_phy {
 	vdds-supply = <&vreg_l5a_0p88>;
-	status = "disabled";
+	status = "okay";
 };
 
 /*

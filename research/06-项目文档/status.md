@@ -3,44 +3,123 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-11-01 13:55（彩条里程碑）
+> 最后更新：2026-12-06 15:00（B123：LANE_CTRL HS 请求位也无法唤醒 lanes；转查 DSI PHY 电源/复位/PLL）
 
 ## 当前
 
 > 每次上机一个编号（**B1、B2…**），见 [`docs/bringup-rounds.md`](bringup-rounds.md)。
 > 用编号说话，避免"上一轮"产生歧义。
 
-- **里程碑（2026-11-01 13:15）**：**SN65DSI86 内置彩条在屏幕上出图了！**（用户照片确认，
-  `private/logs/20261101-1300-B72/colorbar-evidence.jpg`）——写 `0x3C=0x10`（COLOR_BAR_EN）
-  即可让桥独立于 DSI 输入直接输出测试图案。**68 轮以来首次有像素上屏。**
-  **bisect 最终裁决：eDP 输出侧（桥→PS8331→面板）完全正常，故障锁定 DPU 像素数据通路**
-  （B75 单链证据：DSI 包协议零错误、桥 f0-f7 清后全 0、DPCD 0x200=0x81 稳定，但像素为黑）。
-  0x3C 已恢复 0x07。
-- **下一步（唯一）**：**查 DSI `adjusted_mode` 为什么被切成 1080（B79）**。B77/B78 两个新证据：
-  ① INTF 输入端**有变化数据**（MISR CTRL=0x81000301、两次 SIG 不同）→ 不是空帧；
-  ② 桥 `0x10`/`0x20` **运行中可写**（0x80→0x20、1080→2160 均成功且保持），写 2160 后 CHA 立刻
-  报 INVALID_LENGTH → **反证 DSI 实际只发 1080/行**（`TOTAL=1124`、`ACTIVE_H=(1108,28)` 反推 mode=1080/1124）。
-  **结论：B56-B78 的"单链 2160"从未真正生效，DSI 一直只发半宽**——之前所有"改桥配置"的轮次都建立在
-  "DSI 发 2160"的错觉上。B79：在 `dsi_mgr_bridge_mode_set`/`dpu_encoder` 打点确认 `adjusted_mode.hdisplay`
-  （2160 还是 1080），定位切半发生在 DRM tile / DPU split / panel get_modes 哪一层。
-- **B 阶段进度（截至 B78）**：
-  - **已验证通过的段**：背光 ✅ / 桥上电+配置+训练 ✅ / eDP 输出 ✅（彩条证实）/
-    PS8331 mux ✅ / 面板供电+复位+TCON ✅（DPCD 0x200=0x81）/ DPU INTF 有像素流 ✅（MISR）
-  - **当前真正缺口**：DSI 只发 1080 半宽，而 panel 是 2160 → 桥/TCON 收到的行宽与面板不匹配。
-  - 双链"随机坏链"可能同源：两链各 1080 但桥/tile 配置与实际不符。
-- - **设备状态**：**2026-10-31 23:35 已回到 Android**（电量 99%）。`userdata` / `boot_a/b` /
-  `vbmeta_*` / `super` 全程未触碰；每轮 dtbo_a 均已刷回。
-- **当前阻塞**：无。B47 需要用户人眼 5 分钟（唯一人工环节）。
-- **下一轮上机协议**：① 探针定时 **300 s**；② 判据看 fastboot 出现的**时刻**（秒级＝崩，接近定时点＝活着）；
-  ③ 一轮只改一个变量；④ 崩溃后紧接的那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到
-  `out/kmod-probe/`**（否则 vermagic 不匹配，B40 教训）。
-- **调试通道（今天升级）**：
-  - **USB NCM + telnet**（`tools/k606f-telnet.sh`）—— 但 `msm` 加载后经常掉，不能依赖。
+- **里程碑（2026-11-01 21:10，B100–B103）**：**SSPP solidfill 证明 DPU 侧内容可变，但屏幕仍黑。**
+  - B100/B101（好轮）：写 `SRC0_ADDR=0` + `CONST_COLOR=0x00ff0000`，INTF_1 MISR 签名
+    `0xa20f5ced → 0x5db6bccf → 0xc04a0bce`，证明 **SSPP→LM→INTF 通路能传内容**；
+    屏幕仍全黑 ⇒ 缺口在 INTF 之后或 DDR 取数。
+  - B102（好轮）：`byte_intf_clk_div_2=false`（34.57→69.14 MHz），`FIFO_STATUS`
+    `0x55551019 → 0x55551011`（`VIDEO_MDP_FIFO_OVERFLOW` bit0 清零），仍是黑屏 ⇒
+    MDP FIFO 溢出不是根因，但为净收益。
+  - B103（好轮）：回退 B93 单链，恢复 bonded 双链 2160 + 保留 B102 修复，走真实画面；
+    `dsi_err=9` 稳定、双链 `FIFO=0x55551011`、桥 f0-f7 全 0，用户确认**仍只有背光**。
+- **B103 附：桥 0x2C 全量对比（2026-11-01 21:18）**：Android 亮屏全量 256 字节 vs B103
+  内核态 `after-drm-setcrtc`，仅 11 处不同：f0/f1/f2/f3/f4 为 sticky 错误；
+  0x64/0x76 已知 AUX 残留；0x40/0x93/0x94 在不同 Android 抓取间本身会变（训练态）；
+  唯一稳定的配置差异是 `0x5A`：我们 `0x0D` vs Android `0x0C`。⇒ **桥配置与 Android
+  工作态实质一致，桥不再是嫌疑**；剩余缺口在「DSI 送给桥的像素内容/格式」。
+  完整 diff 表见 `docs/bridge-diff-20261101.md`。
+- **B103 附 2：DSI 控制器寄存器对比（2026-11-01 21:20）**：B103 日志里的 ABL 配置 vs msm 配置，
+  DSI0/DSI1 各 96 项；`VID_CFG0=0x9130`（RGB888）、`VID_CFG1=0x31211101`、`ACTIVE_H=0x0454001c`、
+  `TOTAL=0x05560463`、`ACTIVE_HSYNC=0x00100000` **全部一致**，差异只在命令模式/DMA/状态/中断。
+  完整表见 `docs/dsi-reg-diff-20261101.md`。
+- **B104（2026-12-06 10:23，镜像 `3ded25a3`）**：`blmode=3` 运行中把 INTF_1/INTF_2 的
+  `INTF_CONFIG2` 从 `0x10` 写 `0x100`（ABL 值）。写入成功且保持（两个地址均读回 `0x100`）；
+  `INTF1 MISR` 写前/写后均为 `0x0bcf80e3`（未变）；`dsi_err=10` 稳定、双链 `FIFO=0x55551011`、
+  桥 f0-f7 全 0；`drmpaint bars 2160×1350` 软件侧成功。**用户未观察屏幕，人眼结果不可判**；
+  机器侧只能说：bit8 可写入，但未改变 INTF MISR。日志 `private/logs/20261206-1030-B104/`。
+- **B105（2026-12-06 10:40，镜像 `a69aa5b7`）**：双 INTF MISR 对照。INTF_1 两次签名均
+  `0x547810c5`；**INTF_2 两次签名均 `0x00000000`**（SSPP solidfill 前后也全 0）；
+  `dsi_err=10` 稳定、双链 `FIFO=0x55551011`、桥 f0-f7 全 0。⇒ INTF_1 有数据但为静止帧；
+  **INTF_2 没有任何 MISR 输出**（需确认是 MISR 未运行，还是 DSI1/INTF2 路无数据），
+  这是双链黑屏的新线索。日志 `private/logs/20261206-1040-B105/`。
+- **B106（2026-12-06 10:54，镜像 `e8a6d605`）**：INTF_1/INTF_2 均 `TIMING_ENGINE_EN=1`，
+  `FRAME_COUNT` 分别 `0x2b7b`/`0x2bf4`（都在递增）；两路 `MISR_CTRL` 均 `0x81000101`；
+  INTF_1 SIG `0xa62be64c`，**INTF_2 SIG `0x00000000`**。⇒ INTF_2 引擎在跑、MISR 控制可写，
+  但签名恒 0（该路像素为全黑或 MISR 无输入），**进一步锁定 DSI1/INTF2 像素路**。
+  日志 `private/logs/20261206-1054-B106/`。
+- **B107（2026-12-06 11:07，镜像 `04eab3c9`）**：INTF_2 上游配置：`LM_1 OP_MODE=0x80000002`、
+  `LM_OUT_SIZE=0x05460438`（1080×1350），`LM_1 0x20/0x24=0x100/0x00ff0000`；
+  `CTL_LAYER(0/1)` 均 `0x01080000`；INTF_1/INTF_2 `INTF_CONFIG` 与 `PANEL_FORMAT=0x2100` 完全一致；
+  `CTL_INTF_ACTIVE=0x6`。⇒ **INTF_2 上游图层配置正常**。日志 `private/logs/20261206-1107-B107/`。
+- **B108（2026-12-06 11:18，镜像 `f4533437`）**：⚠ **地址错误，作废**：实际读的 `0xae6ca5c` 是 **INTF_3** 的 MUX，
+  不是 INTF_2；INTF_2 的 MUX 应为 `0xae6c25c`。本轮“INTF_2=0x000f000f”的结论不成立。
+- **B109（2026-12-06 11:29，镜像 `b636558c`）**：⚠ 同样使用错误地址 `0xae6ca5c`，结果作废。
+- **B110（2026-12-06 11:50，镜像 `6f7ec4d8`，内核 `7.2.0-g3a77beb581f5-dirty`）**：在 `dpu_encoder.c`
+  与 `dpu_hw_intf.c` 加临时 `pr_info` 后实测：`pp assign i=0/2 num_pp=2 num_pp_per_intf=1 pp_idx=1 intf_idx=2`、
+  `i=1/2 pp_idx=2 intf_idx=3`；`bind_pp intf=3 pp=2 mux_before=0x000f000f mux_after=0x000f0001`、
+  `bind_pp intf=2 pp=1 mux_after=0x000f0000`。⇒ **INTF_1 绑 PP0、INTF_2 绑 PP1，初始化绑定正确**；
+  B108/B109 的“INTF_2 未绑定”是读错地址造成的假结论。日志 `private/logs/20261206-1151-B110/`。
+- **B111（2026-12-06 12:04，镜像 `d35f15a5`）**：正确地址复读：`INTF_1 MUX=0x00000000`、
+  **`INTF_2 MUX=0x000f0001`（低 4 位=1，PP1，绑定正确）**；`PP0(0xae71000)`、`PP1(0xae71800)`
+  前 0x40 全 0；`LM_1` 配置正常；`INTF_2` config/PANEL_FORMAT 正常；INTF_2 MISR 的
+  `input_sel` 0/1/2/3 全部 SIG=0，`dsi_err=10`。⇒ 绑定正确，但 INTF_2 MISR 无任何输入可选。
+  日志 `private/logs/20261206-1204-B111/`。
+- **B112（2026-12-06 12:14，镜像 `d7c94b50`）**：把 `INTF_2 MUX` 从 `0x000f0001` 写 `0x00000001`
+  （清高字段、保留 PP1），读回一致；`FRAME_COUNT=0x375a` 递增，**MISR SIG 仍 `0x00000000`**，
+  `dsi_err=9`。⇒ 高字段不是原因。日志 `private/logs/20261206-1215-B112/`。
+- **B113（2026-12-06 12:28，镜像 `f926521c`）**：读 PP0/PP1 全量 0xD4：PP1 全 0，PP0/PP1 仅
+  `0xac/0xc8=0x0002c688`；`PP1 TEAR_CHECK_EN=0`、`AUTOREFRESH_CONFIG=0`；`INTF_2 TIMING_ENGINE_EN=1`、
+  `FRAME_COUNT=0x37da`；`dsi_err=10`。⇒ video mode 下 PP1 没有配置，可能被旁路；PP 不是有效判据。
+  日志 `private/logs/20261206-1228-B113/`。
+- **B114（2026-12-06 12:39，镜像 `6fd96a38`）**：DSI0/DSI1 控制器 TPG 直接写入
+  `TEST_PATTERN_GEN_CTRL=0x31`、`TPG_MAIN_CONTROL=0x100`、`TPG_VIDEO_CONFIG=0x5`；两路读回均为
+  `0x31/0x100/0x5`，`dsi_err=5`，桥 f0-f7 干净。机器侧 TPG 已启用并保持；**用户不在设备旁，
+  人眼结果未采集**。日志 `private/logs/20261206-1239-B114/`。
+- **B115（2026-12-06 12:52，同一镜像 `6fd96a38`）**：用户现场观察：DSI0/DSI1 TPG 写入后
+  **屏幕一直只有背光、全黑，无棋盘格**；`dsi_err=10`。⇒ **DSI 控制器 TPG 也没有产生可见输出，
+  问题不在 DPU 像素路径，转查 DSI PHY/lane 与桥接收侧**。日志 `private/logs/20261206-1252-B115/`。
+- **B116（2026-12-06 13:09，镜像 `46d64ddc`）**：正确地址读取 DSI0/1：`CTRL=0x1f3`（ENABLE+VID_MODE_EN）、
+  `STATUS0=0x8`（VIDEO_MODE_ENGINE_BUSY）、`LANE_STATUS=0x1f1f`、`LANE_CTRL=0`；
+  按位域解释：低 5 位 `0x1f` = 4 data lane + clock lane **STOPSTATE 全为 1**，即 **lane 全部处于 STOP 状态**；
+  高 8-12 位 `0x1f00` 只是 `ULPS_ACTIVE_NOT`。⇒ **DSI 控制器视频引擎在跑，但 lanes 没有发送**；
+  这不是“全活跃”，此前的判断已更正。`FIFO_STATUS` DSI0 `0x55551019` / DSI1 `0x55551011`，`dsi_err=5`。
+  日志 `private/logs/20261206-1309-B116/`。
+- **HDMI 拓扑核对（2026-12-06）**：本机有 Micro-HDMI 输入（TV-in）与 USB-C/HDMI 外接输出；当前板级 dts 明确 `&mdss_dp { status = "disabled"; }`，`psa8331` 只实现 MIPI→eDP，不包含厂商 `switch_to_tv_mode()`。**用户确认现在两路 HDMI 都未接**，因此当前黑屏不是 TV-in 占用或外接屏干扰；HDMI 输入/输出留到 v0.2 单独做。
+- **B117（2026-12-06 13:23，镜像 `bae1dfa0`）**：DSI TPG 期间读桥：`0x12=0x36`（检测到 DSI 时钟）、
+  `0xF0–F7` 清后全 0、DPCD `0x200=0x81`；PS8331 mux `0x33` 的 `0x00/03/10/11=00/38/0a/02`
+  与厂商初始化一致；DSI0/1 PHY 前 96 个寄存器（0x000–0x17C）**完全相同**；`dsi_err=10`。
+  ⇒ **桥 DSI RX 与 PHY 寄存器没有差异**，转查面板/IO mux GPIO（含 HDMI in/TV-in 选择）与桥输出。
+  日志 `private/logs/20261206-1324-B117/`。
+- **B118（2026-12-06 13:45，镜像 `d83e9c0d`）**：debugfs GPIO 过滤未命中（只读到总行数 222），
+  GPIO 状态未取得；b118 仅作工具问题记录。日志 `private/logs/20261206-1343-B118/`。
+- **B119（2026-12-06 13:59，镜像 `2baa85c0`）**：PS8331 mux `0x11` 从 `0x02` 写 `0x04`（Android 亮屏值），
+  读回 `0x04`，`dsi_err=10`；用户确认**仍只有背光/全黑**。日志 `private/logs/20261206-1400-B119/`。
+- **B120（2026-12-06 14:10，镜像 `a1e03868`）**：把 PS8331 mux 其余差异 `0x12/0x13/0x19/0x1e` 写 0，
+  读回 `0x10-0x2f` 与 Android 亮屏基本一致；`dsi_err=10`，无可见输出（无人眼观察）。
+  ⇒ **mux 0x11/0x12/0x13 等不是根因**；日志 `private/logs/20261206-1411-B120/`。
+- **B121（2026-12-06 14:22，镜像 `a6f70989`）**：`0x5A` 从 `0x0D` 写 `0x0C`，读回 `0x0C`；`0x0A=0x82`、`0x96=0x01` 仍保持；DPCD `0x200=0x81`，`dsi_err=10`；无可见输出（无人眼观察）。日志 `private/logs/20261206-1423-B121/`。
+- **B122（2026-12-06 14:35，镜像 `031daf56`）**：把 DSI_CTRL 从 `0x1f3` 写 `0x1f7`（补 bit2 CMD_MODE_EN，对照 ABL），
+  `LANE_STATUS` 前后均 `0x1f1f`（全是 STOPSTATE），`LANE_CTRL=0`；`dsi_err=10` ⇒ bit2 不是 lane 停住的原因。
+  日志 `private/logs/20261206-1436-B122/`。
+- **B123（2026-12-06 14:50，镜像 `921bd392`）**：DSI0/1 `LANE_CTRL` 依次写 `0x10000000`、`0x01000000`；
+  `LANE_STATUS` 始终 `0x1f1f`（全 STOPSTATE），最终 `LANE_CTRL=0x01000000`，`dsi_err=10`
+  ⇒ **HS 请求位也无法唤醒 lane**，需查 DSI PHY 电源/复位/PLL。日志 `private/logs/20261206-1451-B123/`。
+- **下一步（唯一）**：**B124 查 DSI PHY 电源/复位/PLL**——读 DSI0/1 `CMN_CTRL`/`PLL_CNTRL`/`PHY_RESET`，
+  与 ABL/Android 工作态对照；必要时按 `dsi_phy_7nm` 的 power_on 顺序重走 PHY 上电。
+- **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
+  （好轮同值），代码已回退 `eb78375fd`。
+- **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
+  B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
+  `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
+- **设备状态**：B123 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 83%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B123 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B124 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B123 identity）；② 判据看 fastboot 出现的
+  **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
+  那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
+- **调试通道**：
+  - **USB NCM + telnet**（`tools/k606f-telnet.sh`）——但 `msm` 加载后经常掉，不能依赖。
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
-    `k606f.blmode=1/2/3` 三种脚本化模式见 `tools/build-initramfs.sh`。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。设备停在 Android。
+- **操作者 / 运行中任务**：无。B104-B123 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统
@@ -62,8 +141,8 @@
 | 板级 dts | 离线通过 | `sm8250-lenovo-k606f.dts`（以 q706f 为骨架，已编出 dtb） |
 | 显示：msm 模块化 + panel 驱动 | **真机启动** | `panel-lenovo-k606f` 双 DSI 驱动 + `CONFIG_DRM_MSM=m`；insmod 后 msm 拿到的 DRM 卡是 **`card1`**（`card0` 被 simpledrm 占了），DSI-1 connector connected |
 | 显示：DSI 控制器使能 | **真机通过** | 2026-10-30：两个 DSI 都 `DSI_CTRL=0x1f1`（ENABLE=1）、`CLK_CTRL=0x23f`、`fb0=msmdrmfb`；2026-10-31 B22 补上关键一条：桥先上电时 **`dsi_err_worker` 停在 10 不再增长**，说明 DSI 有接收方 |
-| 显示：eDP 桥 PSA8331（B 阶段） | **真机通过** | 仅指"桥这一层"：probe 三行、16 根 GPIO 全到手、零 warning；1p2/1p8/refclk/`mipi-to-edp-en`/TPS1 分步全部存活；**256 字节寄存器全图与 Android 工作态 0 差异**（B23，`private/logs/20261031-1235-B23/`）。**不含像素输出**，那条见下一行 |
-| 显示：点亮 / 像素输出 | **真机失败** | 背光已由我们的驱动点亮（B7，人眼确认）。像素验证已多轮完成：DRM modeset 软件侧成功（B28 `SETCRTC crtc=91` 上屏 pattern=bars）、**人眼=亮屏无彩条**（B47）——除 B7 的 ABL 残帧外，像素从未到玻璃；根因追查见 `docs/step4-display.md` B44-B60 |
+| 显示：eDP 桥 PSA8331（B 阶段） | **真机通过** | 仅指"桥这一层"：probe 三行、16 根 GPIO 全到手、零 warning；1p2/1p8/refclk/`mipi-to-edp-en`/TPS1 分步全部存活；**DSI86@0x2C 全量 256 字节与 Android 亮屏工作态对比见 B103 附**（实质一致）。**不含像素输出**，那条见下一行 |
+| 显示：点亮 / 像素输出 | **真机失败** | 背光已由我们的驱动点亮（B7，人眼确认）。B74/B87 桥内置彩条能上屏（eDP 输出侧 ✅）；B100/B101 SSPP solidfill 证明 INTF 输入内容可变；B102 修复 byte_intf_clk/FIFO 溢出；B103 双链好轮仍只有背光；B104 `INTF_CONFIG2` bit8 可写但 INTF MISR 未变（无人眼）⇒ 缺口仍在 DSI 像素内容/格式。根因追查见 `docs/step4-display.md` B87-B104 |
 | 显示链路拓扑 | 有源码线索 | **2026-10-30 本机 FDT 确认**：`/soc/i2c@984000/eDP-MUX@66` = `eDP-MUX-8331`（PSA8331），DSI → 桥 → eDP 玻璃；活动面板就是 `qcom,mdss_dsi_dual_sim_video`。厂商树有对应驱动 `techpack/display/msm/dsi/dsi86-edp-mux.c`（`docs/step4-display.md` 新增章节） |
 | 触控（GT738x） | 有源码线索 | **2026-10-30 本机 FDT 定性**：`goodix,gt738x` @ `i2c@a94000`（qupv3_se13_i2c）addr `0x5d`，reset 38 / report 25 / irq 39，供电 `vtouch`（`pm8150_l16`）；厂商包有完整下游 I2C 驱动 `goodix_gt738x/`。**现有 dts 的「SPI13 + gt9916」是错的**（技术债 #16） |
 | Wi-Fi（QCA6390） | 待调研 | `bdwlan.e01–e09` + `amss20.bin` 已导出 |
@@ -71,4 +150,4 @@
 | GPU（a650） | 待调研 | `a650_zap/gmu/sqe` 已导出 |
 | 充电控制 | 待调研 | **首版不做**（`docs/abandoned.md` #1）：smb5 无上游驱动；只读电量可走 bq27xxx |
 | 相机 | 待调研 | **不做**（`docs/abandoned.md` #2）：SM8250 无上游 ISP |
-| 开源 | 离线通过 | GitHub `easleyclaymore/k606f-mainline`（public），脱敏后推送；发布验收按第 7 步走，尚未做 |
+| 开源 | 离线通过 | GitHub `easleyclaymore/k606f-mainline`（public）已推到 B78（commit `f6bb6dc`）；**内部到 B103，公开仓待同步**；发布验收按第 7 步走，尚未做 |

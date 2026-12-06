@@ -6,7 +6,7 @@
 | 文件 | 内容 |
 |---|---|
 | [`display-bringup.md`](display-bringup.md) | 显示接管的全部技术调查：DSI→eDP 桥链路、逐字节寄存器对齐、EOT 修复、随机坏链、单链 bisect |
-| [`bringup-rounds.md`](bringup-rounds.md) | 每一次上机（B1-B67）的编号台账：改了什么变量、结果、证据路径 |
+| [`bringup-rounds.md`](bringup-rounds.md) | 每一次上机（B1-B123）的编号台账：改了什么变量、结果、证据路径 |
 
 ## 怎么读
 
@@ -16,9 +16,9 @@
   人眼观察单独记。B 编号可以在两份文档间互相索引。
 - 配套的内核改动与桥驱动见 [`../../kernel/`](../../kernel/)，上机脚本见 [`../../tools/`](../../tools/)。
 
-## 当前状态（2026-11-01）
+## 当前状态（2026-12-06）
 
-双 DSI 链路：配置层与 bootloader 工作态逐位对齐后，屏幕仍黑（桥报 CHA/CHB
-INVALID_LENGTH_ERR，随机坏链）——已排除清单见 display-bringup.md 的摘要表。
-单链 bisect 进行中：单链内核在 display probe 静默挂死（非崩溃），取证设施
-（增量日志落盘、ramoops/pstore、双 boot 协议）已建成。
+双 DSI 链路：配置层与 bootloader 工作态逐位对齐后，屏幕仍黑。B116–B123 的关键更正：
+`LANE_STATUS=0x1f1f` 的低 5 位是 STOPSTATE=1，DSI lanes 实际全部 STOP；
+`0x5A`、PS8331 mux、`DSI_CTRL` bit2、`LANE_CTRL` HS 请求位均未恢复出图。
+下一步 B124：对齐 DSI PHY `CLK_CFG0/1`（ABL 0x31/0x31）并查 PHY 电源/复位。

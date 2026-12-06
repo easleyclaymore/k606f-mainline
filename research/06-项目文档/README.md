@@ -2,23 +2,24 @@
 
 > 这份是**给你（接手的人或 agent）**看的，不是给外人看的。对外文档在
 > `public/k606f-mainline/`（README + 构建/安装/回 Android 三份）。
-> 最后更新：2026-11-01 11:05
+> 最后更新：2026-12-06 10:35
 
 ## 一句话
 
 把主线 Linux 内核 + 桌面发行版跑到联想 YT-K606F（Yoga Tab 13 / 国行 YOGA Pad Pro，骁龙 870）
-并和 Android 双系统共存。**现在在第 4 步「显示接管」的最后一环：配置层（寄存器/时钟/
-引擎数量）已与 ABL 工作态逐位对齐（B45-B55），失败依旧且坏链随机——下一步 B56 做
-单链 bisect（dts+面板改单 DSI 2160 宽 + 桥单通道）二分 dual 机制 vs 公共路径。**
+并和 Android 双系统共存。**现在在第 4 步「显示接管」的最后一环：B87 桥彩条已证明 eDP
+输出侧正常；B100/B101 SSPP solidfill 证明 DPU→INTF 内容可变；B102 修掉 DSI MDP FIFO 溢出；
+B103 双链 2160 好轮仍只有背光；B103 附/附2 已排除桥 0x2C 与 DSI 控制器视频配置；
+B104 把 INTF_CONFIG2 bit8 写成功但 INTF MISR 未变（无人眼观察）；B105-B106 发现 INTF_2 引擎在跑、MISR 控制可写但签名恒 0；B107 证明 LM_1/INTF_2 上游配置正常；B108/B109 因读错 INTF_2 地址作废；B110 用内核打点确认 INTF_1 绑 PP0、INTF_2 绑 PP1；B111/B112 用正确地址确认 `INTF_2 MUX=0x000f0001`、PP1 绑定正确，但 PP0/PP1 寄存器全 0、INTF_2 MISR 的 input_sel 0–3 全为 0；B113 读 PP1 全量基本全 0、TEAR/AUTOREFRESH=0；B114 已成功启用 DSI0/1 控制器 TPG（寄存器读回 0x31）；B115 用户现场观察：**屏幕一直只有背光、全黑，无棋盘格**；B116 正确地址读到 DSI0/1 `CTRL=0x1f3`、`LANE_STATUS=0x1f1f`（按位域低 5 位 STOPSTATE 全 1 = lanes 全停）、`LANE_CTRL=0`；B117 桥 DSI RX `0x12=0x36`、`0xF0–F7` 清后全 0、DPCD 0x200=0x81，PS8331 mux 正常，DSI0/1 PHY 96 寄存器完全相同；B118 GPIO 读取未成功；B119/B120 mux 对齐仍无输出；B121 0x5A=0x0C 无输出；B122 DSI_CTRL bit2 无效果；B123 LANE_CTRL HS 请求位也无法唤醒 lanes。下一步 B124：查 DSI PHY 电源/复位/PLL。**
 
 ## 先看这几份（按顺序，约 12 分钟）
 
 | 顺序 | 文件 | 看什么 |
 |---|---|---|
 | 1 | [`docs/status.md`](docs/status.md) | 每个子系统的当前状态、**唯一的下一步**、设备现在什么样 |
-| 2 | [`docs/bringup-rounds.md`](docs/bringup-rounds.md) | **上机记录（B1…B44）**：每轮改了什么、排除什么、证据在哪。用编号说话 |
-| 3 | [`docs/step4-display.md`](docs/step4-display.md) | 显示这条线的全部证据；**最新结论在「当前结论摘要」（B60 后，约 350 行起）与 B39-B60 各章，顶部更早的 B28–B31 摘要已被推翻** |
-| 4 | [`docs/tech-debt.md`](docs/tech-debt.md) | 25 条临时做法，以及它们的退出条件 |
+| 2 | [`docs/bringup-rounds.md`](docs/bringup-rounds.md) | **上机记录（B1…B104）**：每轮改了什么、排除什么、证据在哪。用编号说话 |
+| 3 | [`docs/step4-display.md`](docs/step4-display.md) | 显示这条线的全部证据；**最新结论在「当前结论摘要」（2026-12-06 10:35 版，约 400 行起）与 B87-B104 各章，顶部更早的 B28–B31 摘要已被推翻** |
+| 4 | [`docs/tech-debt.md`](docs/tech-debt.md) | 32 条临时做法，以及它们的退出条件 |
 | 5 | [`docs/recovery-unbrick.md`](docs/recovery-unbrick.md) | 设备不可达时怎么救（**动手前必读**） |
 | 6 | [`docs/incident-2026-10-30-brick.md`](docs/incident-2026-10-30-brick.md) | 设备失联 17 小时的完整复盘 |
 
@@ -30,16 +31,14 @@
 | 阶段 | 状态 |
 |---|---|
 | 0 立项 / 1 构建环境 / 2 取证 / 3 首次启动 | 完成 |
-| 4 点亮与内存桌面 | **进行中，只剩最后一环**：桥地址 bug（B39）、HS_TX_TIMEOUT（B42）、EOT 缺失（B45）、时钟域统一（B53）逐一修复；**配置层与 ABL 逐位对齐后失败依旧（坏链随机，B55），下一步单链 bisect** |
+| 4 点亮与内存桌面 | **进行中，只剩最后一环**：B74/B87 桥内置彩条上屏（eDP 输出侧 ✅）；B95 DSI/PHY/桥全绿但黑屏；B97-B99 plane/CTL 配置全对；B100/B101 solidfill 证明 SSPP→LM→INTF 内容可变；B102 修 byte_intf_clk/FIFO；B103 双链好轮仍黑；**B103 附/附2 排除桥 0x2C 与 DSI 视频配置**；B104 INTF_CONFIG2 bit8 可写但 MISR 未变（无人眼）；缺口锁 DSI 像素内容/格式 |
 | 5 安装到存储 ~ 8 维护 | 未开始 |
 
-**当前阻塞**：无。设备在 Android，adb 在线，dtbo_a 校验一致。
+**当前阻塞**：无。B123 收尾后设备已回 Android（adb 在线），dtbo_a 已刷回、槽位 `_a`。
 
-**唯一下一步**：**DPU INTF 内置 TPG 实验**——绕过 SSPP→LM 像素路径，让 INTF 自己
-生成图案。出图=问题在 SSPP/LM 像素路径；不出图=问题在 INTF→DSI 通路。
-背景：桥内置彩条已出图（eDP 输出侧 ✅）、真单链桥 RX 零错误（协议 ✅）、
-但屏幕黑（像素数据 ❌）——只剩 DPU 像素数据通路。
-详见 `docs/step4-display.md` 当前结论摘要与 `docs/bringup-rounds.md`。
+**唯一下一步**：**B124 查 DSI PHY 电源/复位/PLL**——读 DSI0/1 `CMN_CTRL/PLL_CNTRL/PHY_RESET`，
+与 ABL/Android 工作态对照；必要时按 `dsi_phy_7nm` 的 power_on 顺序重走 PHY 上电。
+详见 `docs/step4-display.md` 与 `docs/bringup-rounds.md`。
 
 ## 目录地图
 
@@ -126,18 +125,18 @@ TOOLCHAIN=gcc SRC=$PWD/sources/pmos-sm8250 OUT=$PWD/out/kernel-msmmod \
 | 活动槽 | `_a`（若 `slot-unbootable:a:yes`，先 `fastboot set_active a`） |
 | dtbo 备份 | `private/backups/2026-10-28/images/dtbo_a.img`，sha256 `ada89e08c881d0f10d3a2c420449d7373d7c22ad4ef28f7c69ca51f2080a33fd` |
 | dtbo_b 备份 | `private/backups/2026-10-28/images/dtbo_b.img`（探针会往这里写日志，事后可从此恢复） |
-| 下一轮待跑 | B66：单链挂死定位（hung_task panic 化 / ramoops 高地址 / #11 排查） |
-| 最近一轮 | B65（`dd18aa66`，0.3s flush 抓到挂死静止现场，定性反转=probe 静默挂死） |
-| 内核改动 | 本地提交序列：`33840ee73`(EOT)→`0a234b7c1`(bonded 同步启动)→`378e9694e`(时钟域统一)→`05040a82c`(回退 master-only)→`e3391aab7`(亚µs+实测打印)；补丁存档 `private/patches/` |
+| 下一轮待跑 | B124：查 DSI PHY 电源/复位/PLL（B123 HS 请求位也无效） |
+| 最近一轮 | B103（`44c9339e`，双链 2160 好轮仍只有背光）+ B103 附（桥 0x2C 全量 256 字节 vs Android 亮屏） |
+| 内核改动 | 本地提交序列：`33840ee73`(EOT)→`0a234b7c1`(bonded 同步启动)→`378e9694e`(时钟域统一)→`05040a82c`(回退 master-only)→`e3391aab7`(亚µs)→`7be7c12f3`(byte_intf 不除 2)→`3a77beb58`(回双链 2160)；补丁存档 `private/patches/` |
 | 镜像归档 | `private/images/boot-bridge-<boot_img 前 8 位>.img`，同名 `.identity` 里有全部哈希（check-docs 第 11 项会核对存在性） |
 
 ## 接手后第一件事
 
 照 `docs/status.md` 的「唯一的下一步」继续，然后：
 
-1. 先读 `docs/step4-display.md` 的 **「当前结论摘要」（2026-11-01 版）与 B39-B60 各章**——
+1. 先读 `docs/step4-display.md` 的 **「当前结论摘要」（2026-12-06 15:00 版）与 B87-B123 各章**——
    摘要含现行事实表、已否定假设全表和当前前沿；更早的章节凡标 ⚠ 已被推翻。
-2. 按 status.md 的"下一步（唯一）"做 **B56 单链 bisect**（改 dts+面板+桥配置）。
+2. 按 status.md 的"下一步（唯一）"做 **B124 查 DSI PHY 电源/复位/PLL**。
    读桥错误寄存器一律**先写 0xFF 清除再重读**（粘滞标志）；lsusb 别按 VID 预设过滤
    （平板是 17ef:7cdc）。
 3. 无论哪种结果，都把镜像哈希、判据、证据路径写回 `docs/bringup-rounds.md` 与

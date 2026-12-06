@@ -4,8 +4,7 @@
 
 ## 文件
 
-> 快照基线：本目录对应内核树本地提交 `e3391aab7`（双 DSI 链路、与 bootloader 工作态
-> 逐位对齐的调查状态，见下"调查状态"）。之后的单链 bisect 实验未包含在内。
+> 快照基线：本目录对应内核树本地提交 `3a77beb58`；B110 的 DPU 临时打点未包含。
 
 | 文件 | 说明 |
 |---|---|
@@ -40,14 +39,13 @@
    - dsi1 的 byte/pclk 时钟源改挂 dsi0 的 PHY PLL（与 bootloader 工作态一致）
 6. **Kconfig/Makefile/panel-simple** —— 挂入新面板驱动
 
-## 调查状态（2026-11-01）
+## 调查状态（2026-12-06）
 
-显示链路当前状态：DSI 控制器使能 ✅、eDP 桥上电+配置+链路训练 ✅（与 bootloader 工作态
-逐字节一致）、DP 侧稳定输出 ✅——但屏幕仍黑。SN65DSI86 报 CHA/CHB INVALID_LENGTH_ERR
-（收到的视频行长度与编程值不匹配），且每次引导随机一条链报错。已排除：EOT 包缺失
-（已修）、跨 PLL 频漂（时钟域已统一）、PHY timing、桥配置、DPU 拆分配置、pclk/byte
-速率比（实测精确 4/3）。下一步是单链 bisect 与 panic 现场取证。内核树里有调查用探针
-（`[K606F]` 打印）与实验机制，正式化前应清理。
+显示链路当前状态：DSI 控制器寄存器已使能、eDP 桥上电+配置+链路训练成功、DP 侧稳定输出；
+但 B116–B123 发现 `LANE_STATUS=0x1f1f` 的低 5 位是 STOPSTATE=1，DSI lanes 实际全部 STOP，
+并非“全活跃”。`0x5A`、PS8331 mux、`DSI_CTRL` bit2、`LANE_CTRL` HS 请求位均未恢复出图。
+下一步 B124：对齐 DSI PHY `CLK_CFG0/1`（ABL 0x31/0x31）并继续查 DSI PHY 电源/复位。
+内核树里有调查用探针（`[K606F]` 打印）与实验机制，正式化前应清理。
 
 ## 应用方式
 

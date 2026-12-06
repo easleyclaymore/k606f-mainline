@@ -92,10 +92,11 @@ static const struct psa8331_edp_reg psa8331_edp_init[] = {
 	{ 0x0a, 0x02, 2 },
 	{ 0xe0, 0x01, 2 },
 	{ 0x5c, 0x01, 2 },
-	/* B56 单链：0x10 = 单通道 A（bits[6:5]=01）+ CHA 4 lane；CHA=2160、CHB 关 */
-	{ 0x10, 0x20, 2 },
-	{ 0x12, 0x6c, 2 },	/* clock lane 542 MHz：8+floor((542-40)/5)=0x6c */
-	{ 0x13, 0x00, 2 },
+	/* B89：恢复厂商双通道配置（ASSR 表权威值，见 权威数据/vendor-dsi/dsi86-edp-mux.c）
+	 * 0x10=0x80 = 双通道模式（CHA+CHB 各 4 lane）；单通道 0x20 让桥收不下 2160 的行。 */
+	{ 0x10, 0x80, 2 },
+	{ 0x12, 0x36, 2 },	/* clock lane range：双链 1080/链 → 270 Mbps/lane */
+	{ 0x13, 0x36, 2 },
 	{ 0x94, 0x80, 2 },
 	{ 0x0d, 0x01, 2 },
 	/* DP TX PHY 配置（lane 极性/摆幅/预加重）—— 厂商在 0x0d 之后、0x5A 之前写，
@@ -131,10 +132,10 @@ static const struct psa8331_edp_reg psa8331_edp_init[] = {
 	{ 0xc3, 0xff, 2 },
 	{ 0x95, 0x00, 2 },
 	{ 0x96, 0x09, 2 },
-	{ 0x20, 0x70, 2 },	/* CHA_ACTIVE_LINE_LENGTH = 2160 (单链全宽) */
-	{ 0x21, 0x08, 2 },
-	{ 0x22, 0x00, 2 },	/* CHB 不用 */
-	{ 0x23, 0x00, 2 },
+	{ 0x20, 0x38, 2 },	/* CHA_ACTIVE_LINE_LENGTH = 1080（双链，每链半宽） */
+	{ 0x21, 0x04, 2 },
+	{ 0x22, 0x38, 2 },	/* CHB_ACTIVE_LINE_LENGTH = 1080 */
+	{ 0x23, 0x04, 2 },
 	{ 0x24, 0x46, 2 },
 	{ 0x25, 0x05, 2 },
 	{ 0x2c, 0x10, 2 },
@@ -147,7 +148,9 @@ static const struct psa8331_edp_reg psa8331_edp_init[] = {
 	{ 0x3a, 0x08, 2 },
 	{ 0x5b, 0x00, 2 },
 	{ 0x3c, 0x07, 2 },
-	{ 0x5a, 0x0c, 2 },
+	{ 0x5a, 0x0d, 2 },	/* B87：厂商 ASSR 版是 0x0D（NO ASSR 版才是 0x0C）。
+				 * bit0 实测为 eDP 输出使能：写 0x0C 时桥内置彩条都不出，
+				 * 写 0x0D 彩条立刻上屏（B87 有照片）。 */
 };
 
 struct psa8331 {
