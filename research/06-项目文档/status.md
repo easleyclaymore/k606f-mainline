@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 15:45（B127：DSI PLL 已锁、CLK_STATUS=0x80e7c3，但 lanes 仍全 STOP，dsi_err=6）
+> 最后更新：2026-12-06 16:01（B128：CLK_CFG 提前到 PLL 启动前，dsi_err=4；启动日志出现 data lane active）
 
 ## 当前
 
@@ -117,17 +117,21 @@
   `dsi0_phy_pll_out_dsiclk=92189991`、`byteclk=69142492`；`DSI_CLK_CTRL=0x23f`，
   `DSI_CLK_STATUS=0x0080e7c3`，PLL_CTRL `0x1c`、PLL_LOCK `0x40`；`DSI_CTRL=0x1f7`、`LANE_CTRL=0x01000000`，
   `LANE_STATUS` 仍 `0x1f1f`（全 STOP），`dsi_err=6` ⇒ PLL/时钟正常，lane 仍不发。日志 `private/logs/20261206-1536-B127/`。
-- **下一步（唯一）**：**B128 做 DSI 控制器/PHY lane 复位时序**——先把 `DSI_CTRL` 写回 `0x1f3`、`LANE_CTRL=0`，
-  再按 `dsi_mgr_phy_enable→dsi_host_enable→engine_start` 顺序重走一次，读 `LANE_STATUS`。
+- **B128（2026-12-06 15:51，镜像 `a51a7a16`）**：在 `dsi_pll_7nm_vco_prepare` 的 PLL 启动前写入
+  `CMN_CLK_CFG0/1=0x31/0x31`（不再依赖 runtime 写入）；`dsi_err` 稳定降到 **4**，启动日志出现
+  `DSI1 LANE_STATUS=0x1f0f`（data lanes active、clock stop）、`DSI0=0x1f00`；B125 采样后期仍 `0x1f1f`，
+  无视觉确认。⇒ **提前写 CLK_CFG 有稳定机器改善**，但 clock lane 仍未完全进入 HS。日志 `private/logs/20261206-1551-B128/`。
+- **下一步（唯一）**：**B129 在 B128 基础上补 clock lane HS 请求**——保持 pre-PLL `CLK_CFG=0x31/0x31`，
+  写 `DSI_LANE_CTRL` 的 `CLKLN_HS_FORCE_REQUEST` 并采样 `LANE_STATUS`；确认 clock lane 是否也从 STOP 转 active。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B127 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 80%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B127 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B128 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B127 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B128 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 78%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B128 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B129 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B128 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -135,7 +139,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B127 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B128 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统
