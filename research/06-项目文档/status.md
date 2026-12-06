@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 16:50（B132：PHY lane shutdown/pin swap/test 全同 ABL，lanes 仍全 STOP）
+> 最后更新：2026-12-06 16:58（B133：DSI DLN0_PHY_ERR=0x88888，B128 CLK_CFG 补丁已回退）
 
 ## 当前
 
@@ -137,17 +137,22 @@
   `CMN_CTRL_0=0x7f`（`DLN0-3/CLK/PLL/DIGTOP` 的 shutdownb 位全 1），`LN_TEST_DATAPATH`/`LN_PIN_SWAP`
   也一致；⇒ **lane 没有被 PHY 内部 shutdown，pin swap/test 也同 ABL**。
   下一步转 **DSI 控制器发送端/桥接收端数据通路**，不再从 PHY 电源/引脚方向找。
-- **下一步（唯一）**：**B133 查 DSI 发送端数据通路**——对比 DSI `DSI_VID_CFG0/1`、`DSI_ACK_ERR_STATUS`
-  与 `DSI_ERR_STATUS` 的写/读时序，并在 `drmpaint` 前后读 `DSI_FRAME_COUNT`/`INTF_FRAME_COUNT`，确认 DSI 是否收到连续帧。
+- **B133（2026-12-06 16:49，镜像 `81bbac09`）**：DSI0/1 `ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x00088888`
+  （ABL 同地址为 **0**），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；INTF frame count `0x2c58→0x2d84`
+  （DSI1 `0x2d84→0x2eb1`）持续递增；`dsi_err=4`，用户确认仍只有背光/全黑。
+  ⇒ **B128 的 CLK_CFG 补丁引入 PHY lane 错误**（ABL `DLN0_PHY_ERR=0`），已在源码回退；
+  日志 `private/logs/20261206-1650-B133/`。
+- **下一步（唯一）**：**B134 用回退后的基线内核复测**——不加载 B128 CLK_CFG 补丁，读 `DLN0_PHY_ERR`
+  是否回到 0，并确认 `dsi_err` 与 lanes 状态；排除补丁引入错误后再查 DSI 发送端。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B131 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 77%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B131 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B133 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B132 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B133 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 76%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B133 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B134 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B133 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -155,7 +160,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B131 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B133 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统

@@ -153,6 +153,7 @@
 | **B130** | 16:22（2026-12-06） | `8123dd6b` | 清诊断态：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，保留 B128 CLK_CFG=0x31/0x31 | `LANE_STATUS` 5 次均 `0x1f1f`（全 STOP），`dsi_err=4`；用户确认仍只有背光/全黑 ⇒ 诊断态残留不是原因 | `private/logs/20261206-1623-B130/` |
 | **B131** | 16:35（2026-12-06） | `78d60525` | 读 DSI `VID_CFG0/ACTIVE_H/ACTIVE_V/TOTAL` 与 INTF frame count、DRM status | `VID_CFG0=0x9130`、`ACTIVE_H=0x0454001c`、`ACTIVE_V=0x054f0009`、`TOTAL=0x05560463`，frame count `0x2c51`，DSI connected/enabled；`LANE_STATUS=0x1f1f`、`dsi_err=4`；用户确认全黑 ⇒ 收窄到 DSI PHY lane shutdown | `private/logs/20261206-1635-B131/` |
 | **B132** | 16:50（2026-12-06） | 离线 | ABL/当前 DSI0/1 PHY 96 寄存器 diff，检查 `CMN_CTRL_0`/`LN_TEST_DATAPATH`/`LN_PIN_SWAP` | `CMN_CTRL_0=0x7f`（shutdownb 全 1），lane test/pin swap 同 ABL ⇒ lane 未被 PHY 内部 shutdown | B48/B117 日志 |
+| **B133** | 16:49（2026-12-06） | `81bbac09` | 读 DSI `ACK_ERR_STATUS`/`DLN0_PHY_ERR`/`VID_CFG0/1`/CTRL，读两次 INTF frame count | `ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x88888`（ABL=0），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；frame count 递增；`dsi_err=4`；用户确认全黑；B128 补丁已回退 | `private/logs/20261206-1650-B133/` |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，
