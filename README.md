@@ -29,7 +29,7 @@
 |---|---|---|
 | 启动（`fastboot boot`） | ✅ 真机通过 | 内核 7.2.0 启动、UFS 枚举、USB NCM + shell |
 | 装到存储 / 双系统切换 | ⬜ 未开始 | 第 5 步 |
-| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B129：DSI lanes 全 STOPSTATE；B126 排除 PHY 电源/复位/PLL；B127 PLL/时钟正常；B128 把 CLK_CFG 提前到 PLL 启动前，`dsi_err` 稳定降到 4；B129 的 `CLKLN_HS_FORCE_REQUEST` 无效果，用户确认仍只有背光/全黑。下一步 B130 清诊断态。见 `docs/investigation/` |
+| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B130：DSI lanes 全 STOPSTATE；B128 把 CLK_CFG 提前到 PLL 启动前，`dsi_err` 稳定降到 4；B129 的 clock lane HS 请求无效果；B130 清诊断态后 lanes 仍全 STOP，用户确认仍全黑。下一步 B131 查 DPU/CRTC 到 DSI 的实际帧。见 `docs/investigation/` |
 | GPU | 🔶 部分 | Adreno 650 的 DRM 卡已注册，未做渲染验证 |
 | 触控 | ⬜ 待做 | 已定性为 GT738x（I2C，地址 `0x5d`） |
 | Wi-Fi / 蓝牙 | ⬜ 待做 | QCA6390 |
@@ -45,7 +45,7 @@
 | [`docs/build.md`](docs/build.md) | 主机依赖、拿内核源码、应用改动、构建命令 |
 | [`docs/install.md`](docs/install.md) | 打启动镜像、`fastboot boot` 临时启动、风险与恢复 |
 | [`docs/return-to-android.md`](docs/return-to-android.md) | 回到 Android，以及刷过 `dtbo` 后必须做的事 |
-| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B129 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
+| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B130 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
 
 ## 给做同类移植的人
 

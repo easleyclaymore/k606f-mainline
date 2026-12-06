@@ -1,17 +1,17 @@
 # 第 4 步：显示接管（进行中）
 
-日期：2026-10-28 起　　状态：**真机失败 → 排查中，B129 clock lane 请求无效，转清诊断态**
+日期：2026-10-28 起　　状态：**真机失败 → 排查中，B130 清诊断态仍全黑，转查 DPU/CRTC 到 DSI 的帧**
 
 > **本文是追加式记录**：新结论不断追加在中间，早期章节保留原文（失败记录不删）。
 > 被推翻的章节会在标题上标「⚠ 已被推翻」。
 >
-> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 16:20，B129 后）」**。
+> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 16:32，B130 后）」**。
 > 一句话现状：eDP 输出侧正常（B74/B87 桥彩条能出图）；DPU INTF 输入内容可变（B100/B101 solidfill 改 MISR）；
 > B102 修掉 DSI MDP FIFO 溢出；B103 双链 2160 好轮仍只有背光；B103 附/附2 已排除桥 0x2C 与 DSI 控制器视频配置；B104 INTF_CONFIG2 bit8 可写但 MISR 未变；B105 发现 INTF_1 MISR 固定、INTF_2 MISR 恒 0。
 > **剩余缺口 = INTF_2/DSI1 路（或 DSI 送给桥的像素内容/格式）。**
 > 注意：B77/B78 章里"DSI 只发 1080"的结论是**误读**（读到 ABL 遗留值），已被 B79 推翻。
 >
-> 最后更新：2026-12-06 16:20（B129）
+> 最后更新：2026-12-06 16:32（B130）
 
 ### B28 的确定性定位（2026-10-31 15:50）
 
@@ -399,7 +399,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 而 CHB 无输入（dsi1 disabled）→ 一半像素丢失。B78 写 `0x10=0x20` 寄存器确实变了，
 但**没有重新训练**，DSI 接收器可能仍按旧配置工作 —— B80 补"写完重新触发训练"。
 
-## 当前结论摘要（2026-12-06 16:20，B129 后）
+## 当前结论摘要（2026-12-06 16:32，B130 后）
 
 > 本节是现行结论；2026-11-01 13:55 的 B76 版摘要已被 B87-B103 的结果整体取代。
 > 更早的 B28-B31、B77/B78 章节里与下表冲突的结论均已作废，别再引用。
@@ -446,6 +446,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 | 38 | **B127：DSI PLL/CLK 正常但 lane 仍 STOP**：`dsi0vco=1106279882`、`dsi0_phy_pll_out_dsiclk=92189991`、`byteclk=69142492`；`DSI_CLK_CTRL=0x23f`、`DSI_CLK_STATUS=0x0080e7c3`、PLL_LOCK=0x40；`DSI_CTRL=0x1f7`、`LANE_CTRL=0x01000000`；`LANE_STATUS=0x1f1f`，`dsi_err=6` | `private/logs/20261206-1536-B127/` |
 | 39 | **B128：CLK_CFG 提前到 PLL 启动前**：`dsi_pll_7nm_vco_prepare` 中写 `CMN_CLK_CFG0/1=0x31/0x31`；`dsi_err` 稳定降到 4，启动日志出现 `DSI1 LANE_STATUS=0x1f0f`（data lane active、clock stop）、`DSI0=0x1f00`；B125 采样后期仍 `0x1f1f`，无视觉确认 | `private/logs/20261206-1551-B128/` |
 | 40 | **B129：CLKLN_HS_FORCE_REQUEST 无效果**：`LANE_CTRL=0x11000000`，`LANE_STATUS` 前后均 `0x1f1f`（全 STOP），`dsi_err=4`；用户确认仍只有背光/全黑 | `private/logs/20261206-1611-B129/` |
+| 41 | **B130：清诊断态后仍全 STOP**：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，保留 B128 `CLK_CFG=0x31/0x31`；`LANE_STATUS` 5 次均 `0x1f1f`，`dsi_err=4`；用户确认仍只有背光/全黑 ⇒ B122/B123 残留不是原因 | `private/logs/20261206-1623-B130/` |
 | 29 | **B118：GPIO debugfs 过滤未命中**：只读到 `/sys/kernel/debug/gpio` 总行数 222，目标 GPIO 行未输出，状态未取得 | `private/logs/20261206-1343-B118/`（⚠ 工具问题） |
 | 30 | **B119：PS8331 mux 0x11=0x04**：从 `0x02` 改 `0x04`，读回 `0x04`；`dsi_err=10`；用户确认仍只有背光/全黑 | `private/logs/20261206-1400-B119/` |
 | 31 | **B120：PS8331 mux 其余差异对齐**：写 `0x12/0x13/0x19/0x1e=0`，读回 `0x10-0x2f` 与 Android 亮屏基本一致；`dsi_err=10`，无可见输出（无人眼观察）→ mux 不是根因 | `private/logs/20261206-1411-B120/` |
@@ -514,7 +515,8 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 - **B127 已做**：PLL/时钟正常（`dsi0vco=1106279882`、`byteclk=69142492`、`CLK_STATUS=0x0080e7c3`、PLL_LOCK=0x40），但 `LANE_STATUS=0x1f1f`、`dsi_err=6` ⇒ lane 仍不发。
 - **B128 已做**：`dsi_pll_7nm_vco_prepare` 中 PLL 启动前写 `CMN_CLK_CFG0/1=0x31/0x31`；`dsi_err` 稳定降到 4，启动日志出现 `DSI1 LANE_STATUS=0x1f0f`（data lane active、clock stop）、`DSI0=0x1f00`；后期采样仍 `0x1f1f`。
 - **B129 已做**：`LANE_CTRL=0x11000000` 后 `LANE_STATUS` 仍 `0x1f1f`，`dsi_err=4`；用户确认仍只有背光/全黑。
-- **下一步（B130）**：把 `DSI_CTRL` 写回 `0x1f3`、`LANE_CTRL=0`，保留 B128 CLK_CFG，采样 `LANE_STATUS`，排除 B122/B123 诊断态残留。
+- **B130 已做**：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，保留 B128 CLK_CFG；`LANE_STATUS` 5 次均 `0x1f1f`，`dsi_err=4`；用户确认仍全黑 ⇒ 诊断态残留不是原因。
+- **下一步（B131）**：对照 `drmpaint` 的 CRTC/MISR/INTF 状态与 DSI `VID_CFG0/TOTAL/FRAME_COUNT`，确认 DSI 是否真的收到 DPU 活动像素帧。
 - 取证设施已建成：增量 flush（B60 生效）、pstore 双 boot 协议、pclk/byte 实测。
 
 ---
