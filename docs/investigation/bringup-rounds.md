@@ -146,6 +146,7 @@
 | **B123** | 14:50（2026-12-06） | `921bd392` | DSI0/1 `LANE_CTRL` 写 `0x10000000`、`0x01000000` | `LANE_STATUS` 始终 `0x1f1f`（全 STOPSTATE），最终 `LANE_CTRL=0x01000000`，`dsi_err=10` ⇒ HS 请求位无法唤醒 lanes | `private/logs/20261206-1451-B123/` |
 | **B124** | 15:05（2026-12-06） | `d55dab9d` | DSI PHY `CLK_CFG0/1` 对齐 ABL：DSI0 0x61/0x30、DSI1 0xf1/0x34 → 均 `0x31/0x31` | 读回一致；`dsi_err` 10→9；dsi_err_worker 间歇 `LANE_STATUS=0x1f00`（离开 STOP）与 `0x1f1f` 交替；无视觉确认 | `private/logs/20261206-1505-B124/` |
 | **B125** | 15:19（2026-12-06） | `09220446` | 保持 DSI0/1 `CLK_CFG0/1=0x31/0x31`，1 秒一次采样 10 次 | `LANE_STATUS` 始终 `0x1f1f`（全 STOP），`dsi_err=10` ⇒ B124 改善只是瞬态 | `private/logs/20261206-1520-B125/` |
+| **B126** | 15:35（2026-12-06） | 离线 | B48 ABL 与 B117 当前内核 DSI0/1 PHY 96 寄存器全量 diff | 仅 `CLK_CFG0/1` 不同，`CMN_CTRL/PLL_CNTRL/PHY_RESET` 全同 ⇒ PHY 电源/复位/PLL 不是根因 | B48/B117 日志 |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，

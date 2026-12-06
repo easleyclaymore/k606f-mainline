@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 15:29（B125：CLK_CFG 保持 0x31/0x31 后 10 次采样仍全 STOP，dsi_err=10）
+> 最后更新：2026-12-06 15:35（B126：离线对照 ABL/当前 DSI PHY，除 CLK_CFG 外 CMN/PLL/PHY_RESET 全同）
 
 ## 当前
 
@@ -109,8 +109,12 @@
 - **B125（2026-12-06 15:19，镜像 `09220446`）**：保持 DSI0/1 `CLK_CFG0/1=0x31/0x31`，1 秒一次采样 10 次，
   `LANE_STATUS` **始终 `0x1f1f`（全 STOP）**，`dsi_err=10` ⇒ B124 的 10→9 与间歇 `0x1f00` 只是短暂瞬态，
   不能作为稳定修复。日志 `private/logs/20261206-1520-B125/`。
-- **下一步（唯一）**：**B126 查 DSI PHY 电源/复位/PLL 真实状态**——读 `CMN_CTRL`/`PLL_CNTRL`/`PHY_RESET`，
-  与 ABL/Android 对照；按 `dsi_phy_7nm` power_on 顺序重走 PHY 上电（不要只写 `CLK_CFG`）。
+- **B126（2026-12-06 15:35，离线复核）**：用 B48（ABL）与 B117（当前内核）的 DSI0/1 PHY 96 个寄存器做全量 diff：
+  **差异只在 `CLK_CFG0/1`（0x10/0x14）**，`CMN_CTRL`、`PLL_CNTRL`、`PHY_RESET` 等电源/复位/PLL 寄存器全部一致；
+  B124 已证明 `CLK_CFG` 写入只能造成瞬态，B125 保持后仍全 STOP。⇒ **PHY 电源/复位/PLL 不是当前根因**，
+  下一步转 DSI 控制器 lane start 时序 / DSI PHY PLL 输出时钟。
+- **下一步（唯一）**：**B127 查 DSI PLL 输出时钟与 lane start 时序**——读 `dsi0_phy_pll_out_byteclk/dsiclk`
+  实际 rate、`DSI_CLK_CTRL/CLK_STATUS` 与 `DSI_LANE_CTRL` 初值；对照 ABL 的 `DSI_CTRL`/`LANE_STATUS` 采集时序。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
@@ -118,8 +122,8 @@
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
 - **设备状态**：B125 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 81%），
   dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B125 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B126 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B125 identity）；② 判据看 fastboot 出现的
+- **当前阻塞**：无（B127 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B126 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
