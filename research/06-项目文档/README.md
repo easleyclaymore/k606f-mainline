@@ -10,7 +10,7 @@
 并和 Android 双系统共存。**现在在第 4 步「显示接管」的最后一环：B87 桥彩条已证明 eDP
 输出侧正常；B100/B101 SSPP solidfill 证明 DPU→INTF 内容可变；B102 修掉 DSI MDP FIFO 溢出；
 B103 双链 2160 好轮仍只有背光；B103 附/附2 已排除桥 0x2C 与 DSI 控制器视频配置；
-B104 把 INTF_CONFIG2 bit8 写成功但 INTF MISR 未变（无人眼观察）；B105-B106 发现 INTF_2 引擎在跑、MISR 控制可写但签名恒 0；B107 证明 LM_1/INTF_2 上游配置正常；B108/B109 因读错 INTF_2 地址作废；B110 用内核打点确认 INTF_1 绑 PP0、INTF_2 绑 PP1；B111/B112 用正确地址确认 `INTF_2 MUX=0x000f0001`、PP1 绑定正确，但 PP0/PP1 寄存器全 0、INTF_2 MISR 的 input_sel 0–3 全为 0；B113 读 PP1 全量基本全 0、TEAR/AUTOREFRESH=0；B114 已成功启用 DSI0/1 控制器 TPG（寄存器读回 0x31）；B115 用户现场观察：**屏幕一直只有背光、全黑，无棋盘格**；B116 正确地址读到 DSI0/1 `CTRL=0x1f3`、`LANE_STATUS=0x1f1f`（按位域低 5 位 STOPSTATE 全 1 = lanes 全停）、`LANE_CTRL=0`；B117 桥 DSI RX `0x12=0x36`、`0xF0–F7` 清后全 0、DPCD 0x200=0x81，PS8331 mux 正常，DSI0/1 PHY 96 寄存器完全相同；B118 GPIO 读取未成功；B119/B120 mux 对齐仍无输出；B121 0x5A=0x0C 无输出；B122 DSI_CTRL bit2 无效果；B123 LANE_CTRL HS 请求位也无法唤醒 lanes；B124 把 DSI PHY CLK_CFG0/1 对齐 ABL 0x31/0x31，dsi_err 10→9，间歇出现 LANE_STATUS=0x1f00；B125 保持后 10 次采样仍全 STOP，说明只是瞬态；B126 离线对比 ABL/当前 PHY，除 CLK_CFG 外 CMN/PLL/PHY_RESET 全同。下一步 B127：查 DSI PLL 输出时钟与 lane start 时序。**
+B104 把 INTF_CONFIG2 bit8 写成功但 INTF MISR 未变（无人眼观察）；B105-B106 发现 INTF_2 引擎在跑、MISR 控制可写但签名恒 0；B107 证明 LM_1/INTF_2 上游配置正常；B108/B109 因读错 INTF_2 地址作废；B110 用内核打点确认 INTF_1 绑 PP0、INTF_2 绑 PP1；B111/B112 用正确地址确认 `INTF_2 MUX=0x000f0001`、PP1 绑定正确，但 PP0/PP1 寄存器全 0、INTF_2 MISR 的 input_sel 0–3 全为 0；B113 读 PP1 全量基本全 0、TEAR/AUTOREFRESH=0；B114 已成功启用 DSI0/1 控制器 TPG（寄存器读回 0x31）；B115 用户现场观察：**屏幕一直只有背光、全黑，无棋盘格**；B116 正确地址读到 DSI0/1 `CTRL=0x1f3`、`LANE_STATUS=0x1f1f`（按位域低 5 位 STOPSTATE 全 1 = lanes 全停）、`LANE_CTRL=0`；B117 桥 DSI RX `0x12=0x36`、`0xF0–F7` 清后全 0、DPCD 0x200=0x81，PS8331 mux 正常，DSI0/1 PHY 96 寄存器完全相同；B118 GPIO 读取未成功；B119/B120 mux 对齐仍无输出；B121 0x5A=0x0C 无输出；B122 DSI_CTRL bit2 无效果；B123 LANE_CTRL HS 请求位也无法唤醒 lanes；B124 把 DSI PHY CLK_CFG0/1 对齐 ABL 0x31/0x31，dsi_err 10→9，间歇出现 LANE_STATUS=0x1f00；B125 保持后 10 次采样仍全 STOP，说明只是瞬态；B126 离线对比 ABL/当前 PHY，除 CLK_CFG 外 CMN/PLL/PHY_RESET 全同；B127 读 PLL/CLK：PLL 已锁、CLK_STATUS=0x80e7c3，但 lanes 仍全 STOP、dsi_err=6。下一步 B128：DSI 控制器/PHY lane 复位时序。**
 
 ## 先看这几份（按顺序，约 12 分钟）
 
@@ -34,10 +34,10 @@ B104 把 INTF_CONFIG2 bit8 写成功但 INTF MISR 未变（无人眼观察）；
 | 4 点亮与内存桌面 | **进行中，只剩最后一环**：B74/B87 桥内置彩条上屏（eDP 输出侧 ✅）；B95 DSI/PHY/桥全绿但黑屏；B97-B99 plane/CTL 配置全对；B100/B101 solidfill 证明 SSPP→LM→INTF 内容可变；B102 修 byte_intf_clk/FIFO；B103 双链好轮仍黑；**B103 附/附2 排除桥 0x2C 与 DSI 视频配置**；B104 INTF_CONFIG2 bit8 可写但 MISR 未变（无人眼）；缺口锁 DSI 像素内容/格式 |
 | 5 安装到存储 ~ 8 维护 | 未开始 |
 
-**当前阻塞**：无。B126 离线复核后设备仍在 Android（adb 在线），dtbo_a 已刷回、槽位 `_a`。
+**当前阻塞**：无。B127 收尾后设备已回 Android（adb 在线），dtbo_a 已刷回、槽位 `_a`。
 
-**唯一下一步**：**B127 查 DSI PLL 输出时钟与 lane start 时序**——读 `dsi0_phy_pll_out_byteclk/dsiclk`
-实际 rate、`DSI_CLK_CTRL/CLK_STATUS` 与 `DSI_LANE_CTRL` 初值；对照 ABL 的 `DSI_CTRL/LANE_STATUS` 采集时序。
+**唯一下一步**：**B128 做 DSI 控制器/PHY lane 复位时序**——先把 `DSI_CTRL` 写回 `0x1f3`、`LANE_CTRL=0`，
+再按 `dsi_mgr_phy_enable→dsi_host_enable→engine_start` 顺序重走一次，读 `LANE_STATUS`。
 详见 `docs/step4-display.md` 与 `docs/bringup-rounds.md`。
 
 ## 目录地图
@@ -125,7 +125,7 @@ TOOLCHAIN=gcc SRC=$PWD/sources/pmos-sm8250 OUT=$PWD/out/kernel-msmmod \
 | 活动槽 | `_a`（若 `slot-unbootable:a:yes`，先 `fastboot set_active a`） |
 | dtbo 备份 | `private/backups/2026-10-28/images/dtbo_a.img`，sha256 `ada89e08c881d0f10d3a2c420449d7373d7c22ad4ef28f7c69ca51f2080a33fd` |
 | dtbo_b 备份 | `private/backups/2026-10-28/images/dtbo_b.img`（探针会往这里写日志，事后可从此恢复） |
-| 下一轮待跑 | B127：查 DSI PLL 输出时钟与 lane start 时序（B126 已排除 PHY 电源/复位/PLL） |
+| 下一轮待跑 | B128：DSI 控制器/PHY lane 复位时序（B127 PLL/时钟正常但 lane 仍 STOP） |
 | 最近一轮 | B103（`44c9339e`，双链 2160 好轮仍只有背光）+ B103 附（桥 0x2C 全量 256 字节 vs Android 亮屏） |
 | 内核改动 | 本地提交序列：`33840ee73`(EOT)→`0a234b7c1`(bonded 同步启动)→`378e9694e`(时钟域统一)→`05040a82c`(回退 master-only)→`e3391aab7`(亚µs)→`7be7c12f3`(byte_intf 不除 2)→`3a77beb58`(回双链 2160)；补丁存档 `private/patches/` |
 | 镜像归档 | `private/images/boot-bridge-<boot_img 前 8 位>.img`，同名 `.identity` 里有全部哈希（check-docs 第 11 项会核对存在性） |
@@ -134,9 +134,9 @@ TOOLCHAIN=gcc SRC=$PWD/sources/pmos-sm8250 OUT=$PWD/out/kernel-msmmod \
 
 照 `docs/status.md` 的「唯一的下一步」继续，然后：
 
-1. 先读 `docs/step4-display.md` 的 **「当前结论摘要」（2026-12-06 15:35 版）与 B87-B126 各章**——
+1. 先读 `docs/step4-display.md` 的 **「当前结论摘要」（2026-12-06 15:45 版）与 B87-B127 各章**——
    摘要含现行事实表、已否定假设全表和当前前沿；更早的章节凡标 ⚠ 已被推翻。
-2. 按 status.md 的"下一步（唯一）"做 **B127 查 DSI PLL 输出时钟与 lane start 时序**。
+2. 按 status.md 的"下一步（唯一）"做 **B128 做 DSI 控制器/PHY lane 复位时序**。
    读桥错误寄存器一律**先写 0xFF 清除再重读**（粘滞标志）；lsusb 别按 VID 预设过滤
    （平板是 17ef:7cdc）。
 3. 无论哪种结果，都把镜像哈希、判据、证据路径写回 `docs/bringup-rounds.md` 与

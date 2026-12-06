@@ -1,17 +1,17 @@
 # 第 4 步：显示接管（进行中）
 
-日期：2026-10-28 起　　状态：**真机失败 → 排查中，B126 PHY 电源/复位/PLL 已排除，转查 PLL 输出/lane start**
+日期：2026-10-28 起　　状态：**真机失败 → 排查中，B127 PLL/时钟正常，lane 仍 STOP，转查 lane 复位时序**
 
 > **本文是追加式记录**：新结论不断追加在中间，早期章节保留原文（失败记录不删）。
 > 被推翻的章节会在标题上标「⚠ 已被推翻」。
 >
-> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 15:35，B126 后）」**。
+> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 15:45，B127 后）」**。
 > 一句话现状：eDP 输出侧正常（B74/B87 桥彩条能出图）；DPU INTF 输入内容可变（B100/B101 solidfill 改 MISR）；
 > B102 修掉 DSI MDP FIFO 溢出；B103 双链 2160 好轮仍只有背光；B103 附/附2 已排除桥 0x2C 与 DSI 控制器视频配置；B104 INTF_CONFIG2 bit8 可写但 MISR 未变；B105 发现 INTF_1 MISR 固定、INTF_2 MISR 恒 0。
 > **剩余缺口 = INTF_2/DSI1 路（或 DSI 送给桥的像素内容/格式）。**
 > 注意：B77/B78 章里"DSI 只发 1080"的结论是**误读**（读到 ABL 遗留值），已被 B79 推翻。
 >
-> 最后更新：2026-12-06 15:35（B126）
+> 最后更新：2026-12-06 15:45（B127）
 
 ### B28 的确定性定位（2026-10-31 15:50）
 
@@ -399,7 +399,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 而 CHB 无输入（dsi1 disabled）→ 一半像素丢失。B78 写 `0x10=0x20` 寄存器确实变了，
 但**没有重新训练**，DSI 接收器可能仍按旧配置工作 —— B80 补"写完重新触发训练"。
 
-## 当前结论摘要（2026-12-06 15:35，B126 后）
+## 当前结论摘要（2026-12-06 15:45，B127 后）
 
 > 本节是现行结论；2026-11-01 13:55 的 B76 版摘要已被 B87-B103 的结果整体取代。
 > 更早的 B28-B31、B77/B78 章节里与下表冲突的结论均已作废，别再引用。
@@ -443,6 +443,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 | 35 | **B124：DSI PHY CLK_CFG0/1 对齐 ABL**：DSI0 0x61/0x30、DSI1 0xf1/0x34 → 两者均写 `0x31/0x31`；读回一致；`dsi_err` 10→9，dsi_err_worker 间歇打印 `LANE_STATUS=0x1f00`（离开 STOP）与 `0x1f1f` 交替；无视觉确认 | `private/logs/20261206-1505-B124/` |
 | 36 | **B125：CLK_CFG 保持复核**：保持 DSI0/1 `CLK_CFG0/1=0x31/0x31`，1 秒一次采样 10 次，`LANE_STATUS` 始终 `0x1f1f`（全 STOP），`dsi_err=10` → B124 的 10→9/间歇 0x1f00 只是瞬态 | `private/logs/20261206-1520-B125/` |
 | 37 | **B126：PHY 电源/复位/PLL 离线全量对照**：B48 ABL 与 B117 当前内核 DSI0/1 PHY 96 寄存器 diff，仅 `CLK_CFG0/1` 不同；`CMN_CTRL/PLL_CNTRL/PHY_RESET` 全同 → PHY 电源/复位/PLL 不是根因 | 离线复核（B48/B117 日志） |
+| 38 | **B127：DSI PLL/CLK 正常但 lane 仍 STOP**：`dsi0vco=1106279882`、`dsi0_phy_pll_out_dsiclk=92189991`、`byteclk=69142492`；`DSI_CLK_CTRL=0x23f`、`DSI_CLK_STATUS=0x0080e7c3`、PLL_LOCK=0x40；`DSI_CTRL=0x1f7`、`LANE_CTRL=0x01000000`；`LANE_STATUS=0x1f1f`，`dsi_err=6` | `private/logs/20261206-1536-B127/` |
 | 29 | **B118：GPIO debugfs 过滤未命中**：只读到 `/sys/kernel/debug/gpio` 总行数 222，目标 GPIO 行未输出，状态未取得 | `private/logs/20261206-1343-B118/`（⚠ 工具问题） |
 | 30 | **B119：PS8331 mux 0x11=0x04**：从 `0x02` 改 `0x04`，读回 `0x04`；`dsi_err=10`；用户确认仍只有背光/全黑 | `private/logs/20261206-1400-B119/` |
 | 31 | **B120：PS8331 mux 其余差异对齐**：写 `0x12/0x13/0x19/0x1e=0`，读回 `0x10-0x2f` 与 Android 亮屏基本一致；`dsi_err=10`，无可见输出（无人眼观察）→ mux 不是根因 | `private/logs/20261206-1411-B120/` |
@@ -508,7 +509,8 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 - **B124 已做**：DSI PHY `CLK_CFG0/1` 对齐 ABL（DSI0 0x61/0x30、DSI1 0xf1/0x34 → 均 0x31/0x31）；`dsi_err` 10→9，dsi_err_worker 间歇打印 `LANE_STATUS=0x1f00`（离开 STOP），但无视觉确认。
 - **B125 已做**：保持 CLK_CFG 0x31/0x31，10 次采样 `LANE_STATUS` 始终 `0x1f1f`（全 STOP），`dsi_err=10` ⇒ B124 改善只是瞬态。
 - **B126 已做（离线）**：B48 ABL 与 B117 当前内核 DSI0/1 PHY 96 寄存器 diff，仅 `CLK_CFG0/1` 不同；`CMN_CTRL/PLL_CNTRL/PHY_RESET` 全同 ⇒ PHY 电源/复位/PLL 不是根因。
-- **下一步（B127）**：读 `dsi0_phy_pll_out_byteclk/dsiclk` 实际 rate、`DSI_CLK_CTRL/CLK_STATUS` 与 `DSI_LANE_CTRL` 初值，对照 ABL 的 `DSI_CTRL/LANE_STATUS` 采集时序。
+- **B127 已做**：PLL/时钟正常（`dsi0vco=1106279882`、`byteclk=69142492`、`CLK_STATUS=0x0080e7c3`、PLL_LOCK=0x40），但 `LANE_STATUS=0x1f1f`、`dsi_err=6` ⇒ lane 仍不发，转查复位时序。
+- **下一步（B128）**：先恢复 `DSI_CTRL=0x1f3`、`LANE_CTRL=0`，再按 `dsi_mgr_phy_enable→dsi_host_enable→engine_start` 重走，读 `LANE_STATUS`。
 - 取证设施已建成：增量 flush（B60 生效）、pstore 双 boot 协议、pclk/byte 实测。
 
 ---

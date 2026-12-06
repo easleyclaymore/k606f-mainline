@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 15:35（B126：离线对照 ABL/当前 DSI PHY，除 CLK_CFG 外 CMN/PLL/PHY_RESET 全同）
+> 最后更新：2026-12-06 15:45（B127：DSI PLL 已锁、CLK_STATUS=0x80e7c3，但 lanes 仍全 STOP，dsi_err=6）
 
 ## 当前
 
@@ -113,17 +113,21 @@
   **差异只在 `CLK_CFG0/1`（0x10/0x14）**，`CMN_CTRL`、`PLL_CNTRL`、`PHY_RESET` 等电源/复位/PLL 寄存器全部一致；
   B124 已证明 `CLK_CFG` 写入只能造成瞬态，B125 保持后仍全 STOP。⇒ **PHY 电源/复位/PLL 不是当前根因**，
   下一步转 DSI 控制器 lane start 时序 / DSI PHY PLL 输出时钟。
-- **下一步（唯一）**：**B127 查 DSI PLL 输出时钟与 lane start 时序**——读 `dsi0_phy_pll_out_byteclk/dsiclk`
-  实际 rate、`DSI_CLK_CTRL/CLK_STATUS` 与 `DSI_LANE_CTRL` 初值；对照 ABL 的 `DSI_CTRL`/`LANE_STATUS` 采集时序。
+- **B127（2026-12-06 15:35，镜像 `1fd62a61`）**：DSI0 PLL 输出正常：`dsi0vco=1106279882`、
+  `dsi0_phy_pll_out_dsiclk=92189991`、`byteclk=69142492`；`DSI_CLK_CTRL=0x23f`，
+  `DSI_CLK_STATUS=0x0080e7c3`，PLL_CTRL `0x1c`、PLL_LOCK `0x40`；`DSI_CTRL=0x1f7`、`LANE_CTRL=0x01000000`，
+  `LANE_STATUS` 仍 `0x1f1f`（全 STOP），`dsi_err=6` ⇒ PLL/时钟正常，lane 仍不发。日志 `private/logs/20261206-1536-B127/`。
+- **下一步（唯一）**：**B128 做 DSI 控制器/PHY lane 复位时序**——先把 `DSI_CTRL` 写回 `0x1f3`、`LANE_CTRL=0`，
+  再按 `dsi_mgr_phy_enable→dsi_host_enable→engine_start` 顺序重走一次，读 `LANE_STATUS`。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B125 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 81%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B125 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B127 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B126 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B127 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 80%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B127 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B128 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B127 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -131,7 +135,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B125 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B127 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统
