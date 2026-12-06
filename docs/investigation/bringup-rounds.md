@@ -149,6 +149,7 @@
 | **B126** | 15:35（2026-12-06） | 离线 | B48 ABL 与 B117 当前内核 DSI0/1 PHY 96 寄存器全量 diff | 仅 `CLK_CFG0/1` 不同，`CMN_CTRL/PLL_CNTRL/PHY_RESET` 全同 ⇒ PHY 电源/复位/PLL 不是根因 | B48/B117 日志 |
 | **B127** | 15:35（2026-12-06） | `1fd62a61` | 读 DSI PLL 输出、`DSI_CLK_CTRL/CLK_STATUS`、`LANE_CTRL` 初值 | `dsi0vco=1106279882`、`byteclk=69142492`、`CLK_STATUS=0x0080e7c3`、PLL_LOCK=0x40；`DSI_CTRL=0x1f7`、`LANE_CTRL=0x01000000`，`LANE_STATUS=0x1f1f`（全 STOP），`dsi_err=6` | `private/logs/20261206-1536-B127/` |
 | **B128** | 15:51（2026-12-06） | `a51a7a16` | `dsi_pll_7nm_vco_prepare` PLL 启动前写 `CMN_CLK_CFG0/1=0x31/0x31` | `dsi_err` 稳定降到 4；启动日志 `DSI1 LANE_STATUS=0x1f0f`（data lane active、clock stop）、`DSI0=0x1f00`；后期采样仍 `0x1f1f`，无视觉确认 | `private/logs/20261206-1551-B128/` |
+| **B129** | 16:10（2026-12-06） | `8d305b04` | 在 B128 基础上写 `LANE_CTRL=0x11000000` | `LANE_STATUS` 前后均 `0x1f1f`（全 STOP），`LANE_CTRL=0x11000000`，`dsi_err=4`；用户确认仍只有背光/全黑 | `private/logs/20261206-1611-B129/` |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，

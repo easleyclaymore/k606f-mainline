@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 16:01（B128：CLK_CFG 提前到 PLL 启动前，dsi_err=4；启动日志出现 data lane active）
+> 最后更新：2026-12-06 16:20（B129：CLKLN_HS_FORCE_REQUEST 无效果，用户确认仍只有背光/全黑）
 
 ## 当前
 
@@ -121,17 +121,21 @@
   `CMN_CLK_CFG0/1=0x31/0x31`（不再依赖 runtime 写入）；`dsi_err` 稳定降到 **4**，启动日志出现
   `DSI1 LANE_STATUS=0x1f0f`（data lanes active、clock stop）、`DSI0=0x1f00`；B125 采样后期仍 `0x1f1f`，
   无视觉确认。⇒ **提前写 CLK_CFG 有稳定机器改善**，但 clock lane 仍未完全进入 HS。日志 `private/logs/20261206-1551-B128/`。
-- **下一步（唯一）**：**B129 在 B128 基础上补 clock lane HS 请求**——保持 pre-PLL `CLK_CFG=0x31/0x31`，
-  写 `DSI_LANE_CTRL` 的 `CLKLN_HS_FORCE_REQUEST` 并采样 `LANE_STATUS`；确认 clock lane 是否也从 STOP 转 active。
+- **B129（2026-12-06 16:10，镜像 `8d305b04`）**：在 B128 基础上把 `DSI_LANE_CTRL` 写 `0x11000000`
+  （`CLKLN_HS_FORCE_REQUEST | HS_REQ_SEL_PHY`）；`LANE_STATUS` 前后均 `0x1f1f`（全 STOP），
+  `LANE_CTRL` 读回 `0x11000000`，`dsi_err=4`；**用户确认屏幕仍只有背光、全黑**。
+  ⇒ clock lane HS 请求不解决问题；日志 `private/logs/20261206-1611-B129/`。
+- **下一步（唯一）**：**B130 清除 B122/B123 留下的诊断态**——把 `DSI_CTRL` 写回 `0x1f3`、`LANE_CTRL=0`，
+  保留 B128 的 pre-PLL `CLK_CFG=0x31/0x31`，再采样 `LANE_STATUS`，排除 `CMD_MODE_EN`/`HS_REQ` 残留的干扰。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B128 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 78%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B128 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B129 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B128 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B129 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 79%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B129 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B130 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B129 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -139,7 +143,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B128 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B129 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统
