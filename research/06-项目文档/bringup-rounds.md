@@ -144,7 +144,7 @@
 | **B121** | 14:22（2026-12-06） | `a6f70989` | `0x5A` 0x0D→0x0C（ASSR/NO ASSR 对照） | `0x0A=0x82`、`0x96=0x01` 保持，DPCD `0x200=0x81`，`dsi_err=10`，无可见输出（无人眼观察） | `private/logs/20261206-1423-B121/` |
 | **B122** | 14:35（2026-12-06） | `031daf56` | `DSI_CTRL` 从 `0x1f3` 写 `0x1f7`（补 bit2 CMD_MODE_EN），读 `LANE_STATUS` | `LANE_STATUS` 前后均 `0x1f1f`（全 STOPSTATE），`LANE_CTRL=0`，`dsi_err=10` | `private/logs/20261206-1436-B122/` |
 | **B123** | 14:50（2026-12-06） | `921bd392` | DSI0/1 `LANE_CTRL` 写 `0x10000000`、`0x01000000` | `LANE_STATUS` 始终 `0x1f1f`（全 STOPSTATE），最终 `LANE_CTRL=0x01000000`，`dsi_err=10` ⇒ HS 请求位无法唤醒 lanes | `private/logs/20261206-1451-B123/` |
-| **B123** | 14:50（2026-12-06） | `921bd392` | DSI0/1 `LANE_CTRL` 写 `0x10000000`、`0x01000000` | `LANE_STATUS` 始终 `0x1f1f`（全 STOPSTATE），最终 `LANE_CTRL=0x01000000`，`dsi_err=10` ⇒ HS 请求位无法唤醒 lanes | `private/logs/20261206-1451-B123/` |
+| **B124** | 15:05（2026-12-06） | `d55dab9d` | DSI PHY `CLK_CFG0/1` 对齐 ABL：DSI0 0x61/0x30、DSI1 0xf1/0x34 → 均 `0x31/0x31` | 读回一致；`dsi_err` 10→9；dsi_err_worker 间歇 `LANE_STATUS=0x1f00`（离开 STOP）与 `0x1f1f` 交替；无视觉确认 | `private/logs/20261206-1505-B124/` |
 ## 结论锚点
 
 - **B10 的重要修正**：Tux 是在 **msm 还没加载**时闪的 → 视频流是 **ABL 留下的 DSI** 在跑，
