@@ -29,7 +29,7 @@
 |---|---|---|
 | 启动（`fastboot boot`） | ✅ 真机通过 | 内核 7.2.0 启动、UFS 枚举、USB NCM + shell |
 | 装到存储 / 双系统切换 | ⬜ 未开始 | 第 5 步 |
-| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B133：DSI lanes 全 STOPSTATE；B131 确认 DPU/DSI timing 与 frame count 正常；B132 排除 PHY lane shutdown；B133 发现 B128 CLK_CFG 补丁引入 `DLN0_PHY_ERR=0x88888`，源码已回退。下一步 B134 用基线复测。见 `docs/investigation/` |
+| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B134：DSI lanes 全 STOPSTATE；B131 DPU/DSI timing 与 frame count 正常；B132 排除 PHY lane shutdown；B133/B134 确认 `DLN0_PHY_ERR=0x88888` 在回退 B128 后仍存在，用户确认全黑。下一步 B135 清 sticky PHY 错误。见 `docs/investigation/` |
 | GPU | 🔶 部分 | Adreno 650 的 DRM 卡已注册，未做渲染验证 |
 | 触控 | ⬜ 待做 | 已定性为 GT738x（I2C，地址 `0x5d`） |
 | Wi-Fi / 蓝牙 | ⬜ 待做 | QCA6390 |
@@ -45,7 +45,7 @@
 | [`docs/build.md`](docs/build.md) | 主机依赖、拿内核源码、应用改动、构建命令 |
 | [`docs/install.md`](docs/install.md) | 打启动镜像、`fastboot boot` 临时启动、风险与恢复 |
 | [`docs/return-to-android.md`](docs/return-to-android.md) | 回到 Android，以及刷过 `dtbo` 后必须做的事 |
-| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B133 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
+| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B134 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
 
 ## 给做同类移植的人
 

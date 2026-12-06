@@ -1,17 +1,17 @@
 # 第 4 步：显示接管（进行中）
 
-日期：2026-10-28 起　　状态：**真机失败 → 排查中，B133 发现 B128 补丁引入 DLN0_PHY_ERR，已回退**
+日期：2026-10-28 起　　状态：**真机失败 → 排查中，B134 基线也带 DLN0_PHY_ERR，转清 sticky 错误**
 
 > **本文是追加式记录**：新结论不断追加在中间，早期章节保留原文（失败记录不删）。
 > 被推翻的章节会在标题上标「⚠ 已被推翻」。
 >
-> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 16:58，B133 后）」**。
+> **⚠ 先读这里**：当前最新结论在下方 **「当前结论摘要（2026-12-06 17:12，B134 后）」**。
 > 一句话现状：eDP 输出侧正常（B74/B87 桥彩条能出图）；DPU INTF 输入内容可变（B100/B101 solidfill 改 MISR）；
 > B102 修掉 DSI MDP FIFO 溢出；B103 双链 2160 好轮仍只有背光；B103 附/附2 已排除桥 0x2C 与 DSI 控制器视频配置；B104 INTF_CONFIG2 bit8 可写但 MISR 未变；B105 发现 INTF_1 MISR 固定、INTF_2 MISR 恒 0。
 > **剩余缺口 = INTF_2/DSI1 路（或 DSI 送给桥的像素内容/格式）。**
 > 注意：B77/B78 章里"DSI 只发 1080"的结论是**误读**（读到 ABL 遗留值），已被 B79 推翻。
 >
-> 最后更新：2026-12-06 16:58（B133）
+> 最后更新：2026-12-06 17:12（B134）
 
 ### B28 的确定性定位（2026-10-31 15:50）
 
@@ -399,7 +399,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 而 CHB 无输入（dsi1 disabled）→ 一半像素丢失。B78 写 `0x10=0x20` 寄存器确实变了，
 但**没有重新训练**，DSI 接收器可能仍按旧配置工作 —— B80 补"写完重新触发训练"。
 
-## 当前结论摘要（2026-12-06 16:58，B133 后）
+## 当前结论摘要（2026-12-06 17:12，B134 后）
 
 > 本节是现行结论；2026-11-01 13:55 的 B76 版摘要已被 B87-B103 的结果整体取代。
 > 更早的 B28-B31、B77/B78 章节里与下表冲突的结论均已作废，别再引用。
@@ -450,6 +450,7 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 | 42 | **B131：DPU/DSI timing 正常但 lanes 仍 STOP**：DSI0/1 `VID_CFG0=0x9130`、`ACTIVE_H=0x0454001c`、`ACTIVE_V=0x054f0009`、`TOTAL=0x05560463`、INTF frame count `0x2c51`；DRM DSI connected/enabled；`dsi_err=4`；用户确认全黑 ⇒ 收窄到 DSI PHY 串行化/lane shutdown | `private/logs/20261206-1635-B131/` |
 | 43 | **B132：PHY lane 未 shutdown**：ABL/当前 DSI0/1 PHY 96 寄存器 diff，`CMN_CTRL_0=0x7f`（DLN0-3/CLK/PLL/DIGTOP shutdownb 全 1），`LN_TEST_DATAPATH`/`LN_PIN_SWAP` 均同 ABL | 离线复核（B48/B117 日志） |
 | 44 | **B133：发现 DLN0_PHY_ERR**：`ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x00088888`（ABL=0），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；INTF frame count 持续递增；`dsi_err=4`；用户确认全黑；B128 CLK_CFG 补丁已回退 | `private/logs/20261206-1650-B133/` |
+| 45 | **B134：基线复测仍有 DLN0_PHY_ERR**：回退 B128 后基线内核 `DLN0_PHY_ERR=0x00088888`（DSI0/1 同）、`ACK_ERR_STATUS=0`、`VID_CFG0=0x9130`、`CTRL=0x1f3`；frame count 递增；`dsi_err=10`；用户确认全黑 ⇒ B128 补丁不是来源 | `private/logs/20261206-1703-B134/` |
 | 29 | **B118：GPIO debugfs 过滤未命中**：只读到 `/sys/kernel/debug/gpio` 总行数 222，目标 GPIO 行未输出，状态未取得 | `private/logs/20261206-1343-B118/`（⚠ 工具问题） |
 | 30 | **B119：PS8331 mux 0x11=0x04**：从 `0x02` 改 `0x04`，读回 `0x04`；`dsi_err=10`；用户确认仍只有背光/全黑 | `private/logs/20261206-1400-B119/` |
 | 31 | **B120：PS8331 mux 其余差异对齐**：写 `0x12/0x13/0x19/0x1e=0`，读回 `0x10-0x2f` 与 Android 亮屏基本一致；`dsi_err=10`，无可见输出（无人眼观察）→ mux 不是根因 | `private/logs/20261206-1411-B120/` |
@@ -521,8 +522,9 @@ ramoops 搬 ABL 不踩的地址（试高地址）、或静态排查单链 probe 
 - **B130 已做**：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，保留 B128 CLK_CFG；`LANE_STATUS` 5 次均 `0x1f1f`，`dsi_err=4`；用户确认仍全黑 ⇒ 诊断态残留不是原因。
 - **B131 已做**：DSI0/1 timing `VID_CFG0=0x9130`、`ACTIVE_H=0x0454001c`、`ACTIVE_V=0x054f0009`、`TOTAL=0x05560463`；INTF frame count `0x2c51`；DRM DSI connected/enabled；`LANE_STATUS=0x1f1f`，`dsi_err=4`；用户确认全黑。
 - **B132 已做（离线）**：ABL/当前 PHY 96 寄存器 diff，`CMN_CTRL_0=0x7f`（lane shutdownb 全 1），`LN_TEST_DATAPATH/LN_PIN_SWAP` 同 ABL ⇒ lane 未被 PHY 内部 shutdown。
-- **B133 已做**：`ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x00088888`（ABL=0），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；INTF frame count 递增；用户确认全黑；B128 CLK_CFG 补丁已回退。
-- **下一步（B134）**：用回退后的基线内核复测 `DLN0_PHY_ERR`/`dsi_err`/lanes，排除 B128 补丁引入的错误。
+- **B133 已做**：`ACK_ERR_STATUS=0`，`DLN0_PHY_ERR=0x00088888`（ABL=0），`VID_CFG0=0x9130`、`VID_CFG1=0`、`CTRL=0x1f3`；INTF frame count 递增；用户确认全黑。
+- **B134 已做**：回退 B128 后基线 `DLN0_PHY_ERR=0x00088888`、`dsi_err=10`，用户确认全黑 ⇒ B128 补丁不是来源。
+- **下一步（B135）**：写 `0xffffffff` 清 `DLN0_PHY_ERR`，5s 后看是否复发，判断启动瞬态 vs 持续 lane 错误。
 - 取证设施已建成：增量 flush（B60 生效）、pstore 双 boot 协议、pclk/byte 实测。
 
 ---
