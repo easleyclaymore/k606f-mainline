@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 15:15（B124：DSI PHY CLK_CFG0/1 对齐 ABL，dsi_err 10→9，间歇出现 lane 0x1f00）
+> 最后更新：2026-12-06 15:29（B125：CLK_CFG 保持 0x31/0x31 后 10 次采样仍全 STOP，dsi_err=10）
 
 ## 当前
 
@@ -106,17 +106,20 @@
   `dsi_err` 从 10 降到 **9**，dmesg 的 dsi_err_worker 开始间歇打印 `LANE_STATUS=0x1f00`（lane 离开 STOP）
   与 `0x1f1f` 交替；画面仍未由人眼确认（用户不在设备旁）。⇒ **CLK_CFG 很可能是关键变量**，
   日志 `private/logs/20261206-1505-B124/`。
-- **下一步（唯一）**：**B125 保持 CLK_CFG=0x31/0x31 并复核**——在 `drmpaint` 后保持该值，
-  连续采样 `LANE_STATUS` 与屏幕；若稳定出图，把 `CLK_CFG0/1` 对齐逻辑固化到 `dsi_phy_7nm.c`。
+- **B125（2026-12-06 15:19，镜像 `09220446`）**：保持 DSI0/1 `CLK_CFG0/1=0x31/0x31`，1 秒一次采样 10 次，
+  `LANE_STATUS` **始终 `0x1f1f`（全 STOP）**，`dsi_err=10` ⇒ B124 的 10→9 与间歇 `0x1f00` 只是短暂瞬态，
+  不能作为稳定修复。日志 `private/logs/20261206-1520-B125/`。
+- **下一步（唯一）**：**B126 查 DSI PHY 电源/复位/PLL 真实状态**——读 `CMN_CTRL`/`PLL_CNTRL`/`PHY_RESET`，
+  与 ABL/Android 对照；按 `dsi_phy_7nm` power_on 顺序重走 PHY 上电（不要只写 `CLK_CFG`）。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B124 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 83%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B124 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B125 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B124 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B125 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 81%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B125 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B126 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B125 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -124,7 +127,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B124 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B125 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统

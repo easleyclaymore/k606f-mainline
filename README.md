@@ -5,11 +5,11 @@
 > **状态：进行中（第 4 步 · 显示接管）。** 内核通过 `fastboot boot` 启动、USB shell 可用。
 > **「eDP 输出侧全线正常」已被证明**：给桥写 `0x3C=0x10` 让它输出内置彩条，屏幕直接出图（B74 里程碑，有照片）；
 > DPU INTF 输入端也确认有像素流（MISR 签名逐帧变化，B77）。
-> **当前关键更正（B116–B124）**：`LANE_STATUS=0x1f1f` 的低 5 位是 4 条 data lane + clock lane 的
+> **当前关键更正（B116–B125）**：`LANE_STATUS=0x1f1f` 的低 5 位是 4 条 data lane + clock lane 的
 > **STOPSTATE 全为 1**，即 DSI lanes 实际全部处于 STOP，不是“全活跃”。`0x5A`、`DSI_CTRL` bit2、
-> `LANE_CTRL` HS 请求位、PS8331 mux 对齐均未恢复出图；**B124 把 DSI PHY `CLK_CFG0/1` 对齐 ABL
-> （0x31/0x31）后，`dsi_err` 10→9，`dsi_err_worker` 开始间歇打印 `LANE_STATUS=0x1f00`（离开 STOP）**。
-> 下一步：**B125 保持 CLK_CFG=0x31/0x31 复核**，若稳定出图则固化到 `dsi_phy_7nm.c`。
+> `LANE_CTRL` HS 请求位、PS8331 mux 对齐均未恢复出图；B124 把 DSI PHY `CLK_CFG0/1` 对齐 ABL
+> 后 `dsi_err` 曾短暂 10→9，但 **B125 保持 0x31/0x31 后 10 次采样仍全 STOP、dsi_err=10**，证明只是瞬态。
+> 下一步：**B126 查 DSI PHY 电源/复位/PLL**，按 `dsi_phy_7nm` power_on 顺序重走 PHY 上电。
 > 目前**不提供安装器**，也不写任何分区。
 
 ## 设备
@@ -29,7 +29,7 @@
 |---|---|---|
 | 启动（`fastboot boot`） | ✅ 真机通过 | 内核 7.2.0 启动、UFS 枚举、USB NCM + shell |
 | 装到存储 / 双系统切换 | ⬜ 未开始 | 第 5 步 |
-| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B124：DSI lanes 全 STOPSTATE；`0x5A`/PS8331 mux/`LANE_CTRL` HS 请求位均排除；B124 对齐 DSI PHY `CLK_CFG0/1` 后 `dsi_err` 10→9、间歇出现 `LANE_STATUS=0x1f00`，下一步 B125 复核。见 `docs/investigation/` |
+| 显示 | ❌ 未点亮（排查中） | **eDP 输出侧已证明正常**（桥内置彩条出图，B74）；DPU INTF 有像素流（MISR，B77）；B116–B125：DSI lanes 全 STOPSTATE；`0x5A`/PS8331 mux/`LANE_CTRL` HS 请求位均排除；B124 的 CLK_CFG 改善只是瞬态，B125 保持后仍全 STOP，下一步 B126 查 DSI PHY 电源/复位/PLL。见 `docs/investigation/` |
 | GPU | 🔶 部分 | Adreno 650 的 DRM 卡已注册，未做渲染验证 |
 | 触控 | ⬜ 待做 | 已定性为 GT738x（I2C，地址 `0x5d`） |
 | Wi-Fi / 蓝牙 | ⬜ 待做 | QCA6390 |
@@ -45,7 +45,7 @@
 | [`docs/build.md`](docs/build.md) | 主机依赖、拿内核源码、应用改动、构建命令 |
 | [`docs/install.md`](docs/install.md) | 打启动镜像、`fastboot boot` 临时启动、风险与恢复 |
 | [`docs/return-to-android.md`](docs/return-to-android.md) | 回到 Android，以及刷过 `dtbo` 后必须做的事 |
-| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B124 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
+| [`docs/investigation/`](docs/investigation/README.md) | **调查记录**：显示点亮问题的全部技术过程（B1-B125 台账、已排除假设、寄存器对齐数据），未润色的内部工作文档镜像 |
 
 ## 给做同类移植的人
 

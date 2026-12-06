@@ -1,6 +1,6 @@
 # YT-K606F 主线 Linux 移植 · 共同研究资料包
 
-> 打包时间：2026-11-01 12:10；GitHub 版更新至 **2026-12-06 15:15（B124）**。
+> 打包时间：2026-11-01 12:10；GitHub 版更新至 **2026-12-06 15:29（B125）**。
 > 二进制（Image / dtb / boot 镜像 / modules）放在 **Releases**，不进 git 历史。
 > ⚠️ 项目仍在**活跃推进**中，本包是某一时刻的切片。最新状态请以包内 `06-项目文档/status.md`
 > 和内核 `git log` 为准，不要把它当作已完成的结论。
@@ -15,7 +15,7 @@
 |---|---|---|
 | **1. 硬件信息** | `01-硬件信息/01-硬件信息.md` | Lenovo YT-K606F（Yoga Tab 13 / 国行 YOGA Pad Pro），SM8250-AC 骁龙 870，13" 2160×1350 OLED，**屏幕经 TI SN65DSI86 桥转 eDP**（不是直连 DSI）。原厂 Android 显示完全正常。 |
 | **2. 当前构建信息** | `02-构建信息/` | postmarketOS sm8250 树（tag `sm8250-7.2.0`），当前 commit `20feb9884`；`.config` + 完整 cmdline 在包内，**Image / dtb / boot 镜像在 Releases**。 |
-| **3. 当前现象** | `03-当前现象/03-当前现象.md` | **背光亮、无图像**。**eDP 输出侧正常**（桥内置彩条出图，B74）；**DPU INTF 有像素流**（MISR，B77）；B116–B124 确认 **DSI lanes 全部 STOPSTATE**；B124 对齐 DSI PHY `CLK_CFG0/1`（0x31/0x31）后 `dsi_err` 10→9、间歇出现 `LANE_STATUS=0x1f00`，下一步 B125 复核。 |
+| **3. 当前现象** | `03-当前现象/03-当前现象.md` | **背光亮、无图像**。**eDP 输出侧正常**（桥内置彩条出图，B74）；**DPU INTF 有像素流**（MISR，B77）；B116–B125 确认 **DSI lanes 全部 STOPSTATE**；B124 的 CLK_CFG 改善只是瞬态，B125 保持后仍全 STOP，下一步 B126 查 DSI PHY 电源/复位/PLL。 |
 | **4. 原厂设备树** | `04-原厂设备树/` | 原厂 dtb 原件 `fdt.dtb` + 正确反编译的 `fdt-clean.dts`（1012 KB）。面板时序、供电、GPIO 都以它为准。 |
 
 ---
