@@ -3,7 +3,7 @@
 > 状态词只有：待调研 / 有源码线索 / 离线通过 / 真机启动 / 真机通过 / 真机失败（发布前另用 冷启动通过 / 可发布）
 > 「离线通过」= 本地构建/静态验证通过，**没有**真机结果。
 > 「真机通过」只由硬件指标或人眼判断，connector connected / fb0 / 背光寄存器正常**都不算点亮**。
-> 最后更新：2026-12-06 16:32（B130：清诊断态后 lanes 仍全 STOP，dsi_err=4，用户确认全黑）
+> 最后更新：2026-12-06 16:44（B131：CRTC/DSI timing 与 frame count 均正常，lanes 仍全 STOP，用户确认全黑）
 
 ## 当前
 
@@ -128,17 +128,22 @@
 - **B130（2026-12-06 16:22，镜像 `8123dd6b`）**：清除 B122/B123 诊断态：`DSI_CTRL=0x1f3`、`LANE_CTRL=0`，
   保留 B128 pre-PLL `CLK_CFG=0x31/0x31`；`LANE_STATUS` 仍 `0x1f1f`（全 STOP），连续 5 次采样一致，
   `dsi_err=4`；**用户确认屏幕仍只有背光、全黑**。⇒ 诊断态残留不是原因。日志 `private/logs/20261206-1623-B130/`。
-- **下一步（唯一）**：**B131 查 DPU/CRTC 到 DSI 的实际帧**——对照 `drmpaint` 的 CRTC/MISR/INTF 状态与
-  DSI `VID_CFG0`/`TOTAL`/`FRAME_COUNT`，确认 DSI 控制器是否真的收到 DPU 的活动像素帧。
+- **B131（2026-12-06 16:35，镜像 `78d60525`）**：DSI0/1 `VID_CFG0=0x9130`、`ACTIVE_H=0x0454001c`、
+  `ACTIVE_V=0x054f0009`、`TOTAL=0x05560463`，INTF frame count 均为 `0x2c51`；DRM `card1-DSI-1`
+  status=connected、enabled=enabled；`dsi_err=4`，`LANE_STATUS` 仍 `0x1f1f`；**用户确认仍只有背光、全黑**。
+  ⇒ DPU/CRTC/DSI timing 都在跑，问题收窄到 **DSI PHY 串行化/lane 内部 shutdown**。
+  日志 `private/logs/20261206-1635-B131/`。
+- **下一步（唯一）**：**B132 对比 DSI PHY 的 lane test/pin swap/shutdown**——读 `DSI_PHY_LN_TEST_CTRL`、
+  `LN_PIN_SWAP`、`CMN_CTRL_0`（lane shutdown bits）并与 ABL 对照；确认 lane 是否被 PHY 内部关断。
 - **历史更正（保留以备查）**：19:40 曾把「坏轮 byte divider=2」当根因，B94 自行推翻
   （好轮同值），代码已回退 `eb78375fd`。
 - **对「bonded=0」质疑的核实（2026-11-01 19:25）**：B79 那一轮 `bonded=0` 是单链状态；
   B89 起恢复 dual 后，DSI `ACTIVE_H=0x0454001c`（ha_end 1108/ha_start 28 = 1080）、
   `TOTAL=0x05560463`（htotal 1124）证明 bonded 生效、每链半幅。
-- **设备状态**：B130 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 78%），
-  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B130 日志已从 `dtbo_b` 读回。
-- **当前阻塞**：无（B131 待上机，设备已在线）。
-- **下一轮上机协议**：① 探针定时 **520 s**（B130 identity）；② 判据看 fastboot 出现的
+- **设备状态**：B131 收尾后已回到 Android，`adb devices` 在线（<SERIAL>，电量约 77%），
+  dtbo_a 已刷回（sha256 `ada89e08…`）、槽位 `_a`；B104-B131 日志已从 `dtbo_b` 读回。
+- **当前阻塞**：无（B132 待上机，设备已在线）。
+- **下一轮上机协议**：① 探针定时 **520 s**（B131 identity）；② 判据看 fastboot 出现的
   **时刻**（秒级＝崩，接近定时点＝活着）；③ 一轮只改一个变量；④ 崩溃后紧接的
   那次引导不可信；⑤ **提交内核后必须重新同步全部 .ko 到 `out/kmod-probe/`**。
 - **调试通道**：
@@ -146,7 +151,7 @@
   - **持久化日志**：探针把结果写进 `dtbo_b` 第 4 KiB 起，回 Android 后
     `adb shell su -c 'dd if=/dev/block/by-name/dtbo_b bs=4096 skip=1 count=48'` 读回。
   - **人眼通道**：`tools/drmpaint.c`（DRM）与 `/dev/fb0` 直写，都能独立上屏。
-- **操作者 / 运行中任务**：无。B104-B130 已完成并恢复 Android；设备 adb 在线，无运行中任务。
+- **操作者 / 运行中任务**：无。B104-B131 已完成并恢复 Android；设备 adb 在线，无运行中任务。
 
 
 ## 子系统
